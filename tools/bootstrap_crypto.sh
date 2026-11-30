@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly CRYPTO_SHA=4268660fa364601cbb6c42f4099677209aa35213
+readonly CRYPTO_SHA=bff4578232122e7e78511a92595ffb067d8bed9d
 readonly REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly CRYPTO_DIR="$REPO_ROOT/deps/crypto"
 

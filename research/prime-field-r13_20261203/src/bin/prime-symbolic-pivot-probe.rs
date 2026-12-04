@@ -423,6 +423,9 @@ struct NumericStats {
     field_multiplications: usize,
     field_additions: usize,
     field_inversions: usize,
+    normalization_multiplications: usize,
+    elimination_multiplications: usize,
+    normalization_templates: BTreeSet<Vec<(Monomial, u64)>>,
     row_eliminations: usize,
     peak_row_nonzeros: usize,
     peak_matrix_nonzeros: usize,
@@ -433,6 +436,10 @@ impl NumericStats {
         self.field_multiplications += other.field_multiplications;
         self.field_additions += other.field_additions;
         self.field_inversions += other.field_inversions;
+        self.normalization_multiplications += other.normalization_multiplications;
+        self.elimination_multiplications += other.elimination_multiplications;
+        self.normalization_templates
+            .extend(other.normalization_templates.iter().cloned());
         self.row_eliminations += other.row_eliminations;
         self.peak_row_nonzeros = self.peak_row_nonzeros.max(other.peak_row_nonzeros);
         self.peak_matrix_nonzeros = self.peak_matrix_nonzeros.max(other.peak_matrix_nonzeros);
@@ -447,6 +454,9 @@ impl NumericStats {
             "field_multiplications":self.field_multiplications,
             "field_additions":self.field_additions,
             "field_inversions":self.field_inversions,
+            "normalization_multiplications":self.normalization_multiplications,
+            "elimination_multiplications":self.elimination_multiplications,
+            "normalization_shift_templates":self.normalization_templates.len(),
             "total_field_operations":self.total_field_operations(),
             "row_eliminations":self.row_eliminations,
             "peak_row_nonzeros":self.peak_row_nonzeros,
@@ -466,6 +476,7 @@ fn subtract_numeric_multiple(
         let current = row.get(monomial).copied().unwrap_or(0);
         let next = (current + P - factor * coefficient % P) % P;
         stats.field_multiplications += 1;
+        stats.elimination_multiplications += 1;
         stats.field_additions += 1;
         if next == 0 {
             row.remove(monomial);
@@ -476,11 +487,39 @@ fn subtract_numeric_multiple(
     stats.peak_row_nonzeros = stats.peak_row_nonzeros.max(row.len());
 }
 
-fn numeric_rref_with_stats(
+fn row_shift(row: &NumericRow) -> Monomial {
+    let mut minimum = vec![u32::MAX; N_VARS];
+    for monomial in row.keys() {
+        for (index, exponent) in monomial.iter().enumerate() {
+            minimum[index] = minimum[index].min(*exponent);
+        }
+    }
+    minimum
+}
+
+fn shifted_template(template: &[(Monomial, u64)], shift: &Monomial) -> NumericRow {
+    template
+        .iter()
+        .map(|(monomial, coefficient)| {
+            (
+                monomial
+                    .iter()
+                    .zip(shift)
+                    .map(|(exponent, offset)| exponent + offset)
+                    .collect(),
+                *coefficient,
+            )
+        })
+        .collect()
+}
+
+fn numeric_rref_internal(
     rows: Vec<NumericRow>,
+    share_normalization: bool,
 ) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
     let mut pivots = BTreeMap::<Monomial, NumericRow>::new();
     let mut stats = NumericStats::default();
+    let mut normalization_cache = BTreeMap::<Vec<(Monomial, u64)>, Vec<(Monomial, u64)>>::new();
     let mut pivot_nonzeros = 0usize;
     for mut row in rows {
         stats.peak_row_nonzeros = stats.peak_row_nonzeros.max(row.len());
@@ -495,12 +534,32 @@ fn numeric_rref_with_stats(
         let Some(leading) = leading_monomial(&row) else {
             continue;
         };
-        let inverse = inv_mod(row[&leading]);
-        stats.field_inversions += 1;
-        stats.field_multiplications += row.len();
-        for coefficient in row.values_mut() {
-            *coefficient = *coefficient * inverse % P;
+        let shift = row_shift(&row);
+        let template = shift_normalized_row(&row);
+        stats.normalization_templates.insert(template.clone());
+        if share_normalization {
+            if let Some(normalized_template) = normalization_cache.get(&template) {
+                row = shifted_template(normalized_template, &shift);
+            } else {
+                let inverse = inv_mod(row[&leading]);
+                stats.field_inversions += 1;
+                stats.field_multiplications += row.len();
+                stats.normalization_multiplications += row.len();
+                for coefficient in row.values_mut() {
+                    *coefficient = *coefficient * inverse % P;
+                }
+                normalization_cache.insert(template, shift_normalized_row(&row));
+            }
+        } else {
+            let inverse = inv_mod(row[&leading]);
+            stats.field_inversions += 1;
+            stats.field_multiplications += row.len();
+            stats.normalization_multiplications += row.len();
+            for coefficient in row.values_mut() {
+                *coefficient = *coefficient * inverse % P;
+            }
         }
+        assert_eq!(row[&leading], 1);
         for pivot in pivots.values_mut() {
             if let Some(factor) = pivot.get(&leading).copied() {
                 let old_nonzeros = pivot.len();
@@ -515,6 +574,18 @@ fn numeric_rref_with_stats(
         stats.peak_matrix_nonzeros = stats.peak_matrix_nonzeros.max(pivot_nonzeros);
     }
     (pivots, stats)
+}
+
+fn numeric_rref_with_stats(
+    rows: Vec<NumericRow>,
+) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
+    numeric_rref_internal(rows, false)
+}
+
+fn numeric_rref_with_shared_normalization(
+    rows: Vec<NumericRow>,
+) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
+    numeric_rref_internal(rows, true)
 }
 
 fn numeric_rref(rows: Vec<NumericRow>) -> BTreeMap<Monomial, NumericRow> {
@@ -757,12 +828,7 @@ fn distribution(values: &[usize]) -> serde_json::Value {
 }
 
 fn shift_normalized_row(row: &NumericRow) -> Vec<(Monomial, u64)> {
-    let mut minimum = vec![u32::MAX; N_VARS];
-    for monomial in row.keys() {
-        for (index, exponent) in monomial.iter().enumerate() {
-            minimum[index] = minimum[index].min(*exponent);
-        }
-    }
+    let minimum = row_shift(row);
     row.iter()
         .map(|(monomial, coefficient)| {
             (
@@ -810,8 +876,15 @@ fn query_driven_benchmark(
     let mut constant_reduction_operations = Vec::new();
     let mut shift_shared_reduction_operations = Vec::new();
     let mut query_rref_operations = Vec::new();
+    let mut query_rref_eliminations = Vec::new();
+    let mut query_rref_interaction_operations = Vec::new();
+    let mut query_rref_normalization_operations = Vec::new();
+    let mut template_normalization_operations = Vec::new();
+    let mut normalization_shift_templates = Vec::new();
+    let mut normalization_cache_field_elements = Vec::new();
     let mut total_operations = Vec::new();
     let mut shift_shared_total_operations = Vec::new();
+    let mut template_shared_total_operations = Vec::new();
     let mut peak_query_words = Vec::new();
     let mut touched_pivot_rows = Vec::new();
     let mut reduced_shift_templates = Vec::new();
@@ -858,8 +931,35 @@ fn query_driven_benchmark(
             .collect::<BTreeSet<_>>();
         reduced_shift_templates.push(reduced_templates.len());
         reduced_template_field_elements.push(reduced_templates.iter().map(Vec::len).sum::<usize>());
-        let (pivots, rref_stats) = numeric_rref_with_stats(rows);
+        let (pivots, rref_stats) = numeric_rref_with_stats(rows.clone());
+        let (shared_pivots, shared_rref_stats) = numeric_rref_with_shared_normalization(rows);
+        assert_eq!(shared_pivots, pivots);
         assert_eq!(pivots.len(), expected_rank);
+        assert_eq!(
+            rref_stats.field_additions,
+            rref_stats.elimination_multiplications
+        );
+        let interaction_operations = 2 * rref_stats.elimination_multiplications;
+        let normalization_operations =
+            rref_stats.normalization_multiplications + rref_stats.field_inversions;
+        assert_eq!(
+            rref_stats.total_field_operations(),
+            interaction_operations + normalization_operations
+        );
+        assert_eq!(
+            shared_rref_stats.elimination_multiplications,
+            rref_stats.elimination_multiplications
+        );
+        assert_eq!(
+            shared_rref_stats.normalization_templates,
+            rref_stats.normalization_templates
+        );
+        let shared_normalization_operations =
+            shared_rref_stats.normalization_multiplications + shared_rref_stats.field_inversions;
+        assert_eq!(
+            shared_rref_stats.total_field_operations(),
+            interaction_operations + shared_normalization_operations
+        );
         let rref_templates = pivots
             .values()
             .map(shift_normalized_row)
@@ -873,6 +973,18 @@ fn query_driven_benchmark(
         let shared_reduction_operations = reduction_template_operations.values().sum::<usize>();
         shift_shared_reduction_operations.push(shared_reduction_operations);
         query_rref_operations.push(rref_stats.total_field_operations());
+        query_rref_eliminations.push(rref_stats.row_eliminations);
+        query_rref_interaction_operations.push(interaction_operations);
+        query_rref_normalization_operations.push(normalization_operations);
+        template_normalization_operations.push(shared_normalization_operations);
+        normalization_shift_templates.push(rref_stats.normalization_templates.len());
+        normalization_cache_field_elements.push(
+            2 * rref_stats
+                .normalization_templates
+                .iter()
+                .map(Vec::len)
+                .sum::<usize>(),
+        );
         total_operations.push(
             evaluation_stats.total_field_operations()
                 + reduction_stats.total_field_operations()
@@ -882,6 +994,12 @@ fn query_driven_benchmark(
             evaluation_stats.total_field_operations()
                 + shared_reduction_operations
                 + rref_stats.total_field_operations(),
+        );
+        template_shared_total_operations.push(
+            evaluation_stats.total_field_operations()
+                + shared_reduction_operations
+                + interaction_operations
+                + shared_normalization_operations,
         );
         peak_query_words.push(
             initial_nonzeros
@@ -945,8 +1063,16 @@ fn query_driven_benchmark(
             "constant_reduction_operations":distribution(&constant_reduction_operations),
             "shift_shared_reduction_operations":distribution(&shift_shared_reduction_operations),
             "query_rref_operations":distribution(&query_rref_operations),
+            "query_rref_row_eliminations":distribution(&query_rref_eliminations),
+            "query_rref_interaction_operations":distribution(&query_rref_interaction_operations),
+            "query_rref_normalization_operations":distribution(&query_rref_normalization_operations),
+            "template_normalization_operations":distribution(&template_normalization_operations),
+            "normalization_shift_templates":distribution(&normalization_shift_templates),
+            "normalization_cache_field_elements":distribution(&normalization_cache_field_elements),
             "total_field_operations":distribution(&total_operations),
             "shift_shared_total_field_operations":distribution(&shift_shared_total_operations),
+            "template_shared_total_field_operations":distribution(&template_shared_total_operations),
+            "targets_with_zero_rref_eliminations":query_rref_eliminations.iter().filter(|value|**value==0).count(),
             "peak_numeric_field_elements":distribution(&peak_query_words),
             "touched_constant_pivot_rows_per_raw_row":distribution(&touched_pivot_rows),
             "reduced_shift_templates":distribution(&reduced_shift_templates),
@@ -1611,8 +1737,16 @@ fn main() {
         ["shift_shared_total_field_operations"]["maximum"]
         .as_u64()
         .unwrap();
+    let query_template_shared_maximum_operations = query_driven["per_target"]
+        ["template_shared_total_field_operations"]["maximum"]
+        .as_u64()
+        .unwrap();
     let query_rref_template_words = query_driven["per_target"]["rref_template_field_elements"]
         ["maximum"]
+        .as_u64()
+        .unwrap();
+    let query_normalization_cache_words = query_driven["per_target"]
+        ["normalization_cache_field_elements"]["maximum"]
         .as_u64()
         .unwrap();
     let stable_square_basis_found = !pivot_selection
@@ -1667,8 +1801,10 @@ fn main() {
                 "query_driven_shift_template_setup_fits_toy_B2":query_shift_template_setup_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_peak_query_storage_fits_toy_B2":query_peak_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_rref_template_storage_fits_toy_B2":query_rref_template_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_normalization_cache_storage_fits_toy_B2":query_normalization_cache_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_per_target_operations_fit_toy_B":query_maximum_operations <= factor_base_size as u64,
                 "query_driven_shift_shared_operations_fit_toy_B":query_shift_shared_maximum_operations <= factor_base_size as u64,
+                "query_driven_template_shared_operations_fit_toy_B":query_template_shared_maximum_operations <= factor_base_size as u64,
                 "field_wide_stable_square_basis_found":stable_square_basis_found,
                 "asymptotic_branch_degree_bound_proved":false,
                 "asymptotic_circuit_size_bound_proved":false,
@@ -1801,5 +1937,43 @@ mod tests {
         .into_iter()
         .collect::<NumericRow>();
         assert_eq!(shift_normalized_row(&first), shift_normalized_row(&shifted));
+    }
+
+    #[test]
+    fn shifted_template_reconstructs_the_original_row() {
+        let row = vec![
+            (vec![4, 3, 0, 0, 0, 0, 0, 0, 0, 0], 3),
+            (vec![5, 3, 0, 0, 0, 0, 0, 0, 0, 0], 5),
+        ]
+        .into_iter()
+        .collect::<NumericRow>();
+        assert_eq!(
+            shifted_template(&shift_normalized_row(&row), &row_shift(&row)),
+            row
+        );
+    }
+
+    #[test]
+    fn rref_trace_partitions_normalization_and_interaction_work() {
+        let one = vec![0; N_VARS];
+        let mut x0 = one.clone();
+        x0[0] = 1;
+        let mut x1 = one.clone();
+        x1[1] = 1;
+        let rows = vec![
+            [(x0.clone(), 2), (one, 3)].into_iter().collect(),
+            [(x0, 4), (x1, 5)].into_iter().collect(),
+        ];
+        let (_, stats) = numeric_rref_with_stats(rows);
+        let interaction_operations = 2 * stats.elimination_multiplications;
+        let normalization_operations = stats.normalization_multiplications + stats.field_inversions;
+
+        assert!(stats.row_eliminations > 0);
+        assert_eq!(stats.field_additions, stats.elimination_multiplications);
+        assert_eq!(
+            stats.total_field_operations(),
+            interaction_operations + normalization_operations
+        );
+        assert_eq!(stats.normalization_templates.len(), 2);
     }
 }

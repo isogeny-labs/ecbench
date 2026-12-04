@@ -193,6 +193,21 @@ while B grows 1.5×. From `(2,5)` to `(3,6)`, work grows `129→593` (4.60×).
 See [QUERY_SCALING_RESULTS.md](QUERY_SCALING_RESULTS.md). This two-size control
 rejects the tested linear-work recurrence, but is not an asymptotic lower bound.
 
+That rejection applies to ordinary numeric RREF, not to its internal operation
+classes. Exact tracing shows that target-row normalization is highly repetitive.
+A Rust cache keyed by the actual shift-normalized row immediately before each
+pivot normalization reproduces the ordinary RREF exactly for every nonzero
+target. Maximum query work falls to `29/57/597` at `B=2` and `24/42/73` at
+`B=3`; the corresponding maximum cross-row elimination counts are `0/1/20`
+and `0/0/1`.
+
+At matched `D-B=2,3`, cached work grows `29->42` (1.4483x) and `57->73`
+(1.2807x) while `B` grows 1.5x. This is a promising bounded recurrence lead,
+not a solver: every absolute work count still exceeds `B`, the explicit caches
+use `16..206` field elements and exceed `B^2`, only two non-nested bases are
+measured, and later F4 work is absent. See
+[TARGET_ROW_TRACE_RESULTS.md](TARGET_ROW_TRACE_RESULTS.md).
+
 ## Audited lead ledger
 
 | Lead | Fully charged outcome |

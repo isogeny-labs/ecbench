@@ -76,6 +76,9 @@ The query-driven reduction and shift-template benchmark is in
 The matched two-point/three-point scaling control is in
 [QUERY_SCALING_RESULTS.md](QUERY_SCALING_RESULTS.md) and
 [QUERY_SCALING_SUMMARY.json](QUERY_SCALING_SUMMARY.json).
+The exact target-row interaction trace and normalization-cache control is in
+[TARGET_ROW_TRACE_RESULTS.md](TARGET_ROW_TRACE_RESULTS.md) and
+[TARGET_ROW_TRACE_SUMMARY.json](TARGET_ROW_TRACE_SUMMARY.json).
 
 ## Checks
 

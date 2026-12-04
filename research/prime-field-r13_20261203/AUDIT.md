@@ -153,6 +153,19 @@ cover later F4 steps, specialization fallback, relation collection, linear
 algebra, or descent. A qualifying construction must prove all of those costs
 fit `r^(1/3+o(1))`. No such result was found.
 
+The dominant-chart determinant sharpens the branch conclusion. Exact
+fraction-free determinants at degrees 4, 5, and 6 are respectively `t`,
+`t^10`, and `123 t^60`. Numeric determinants agree at every field value.
+Thus the generic chart covers all 126 nonzero targets and exceptional handling
+is one `t=0` test; its factored branch representation needs only a coefficient
+and exponent. Rejecting and resampling zero has expected toy overhead `127/126`.
+See [GENERIC_CHART_RESULTS.md](GENERIC_CHART_RESULTS.md).
+
+This removes specialization fallback from the bounded generic chart, but does
+not reduce its coefficient circuit or prove the monomial determinant pattern
+asymptotically. The 769-word degree-6 coefficient payload, later F4 work, and
+the fully charged ECDLP costs remain the active barriers.
+
 ## Audited lead ledger
 
 | Lead | Fully charged outcome |

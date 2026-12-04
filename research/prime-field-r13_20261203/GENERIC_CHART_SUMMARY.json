@@ -1,0 +1,50 @@
+{
+  "schema": "prime-generic-chart-branch-summary-v1",
+  "field": 127,
+  "toy_B": 2,
+  "toy_B2_setup_and_storage_budget": 4,
+  "slices": [
+    {
+      "degree": 4,
+      "chart_rank": 1,
+      "determinant_degree": 1,
+      "target_adic_valuation": 1,
+      "nonzero_scalar": 1,
+      "field_roots": [0],
+      "compressed_monomial_words": 2,
+      "polynomial_products": 0,
+      "exact_divisions": 0,
+      "maximum_intermediate_degree": 0
+    },
+    {
+      "degree": 5,
+      "chart_rank": 10,
+      "determinant_degree": 10,
+      "target_adic_valuation": 10,
+      "nonzero_scalar": 1,
+      "field_roots": [0],
+      "compressed_monomial_words": 2,
+      "polynomial_products": 570,
+      "exact_divisions": 204,
+      "maximum_intermediate_degree": 18
+    },
+    {
+      "degree": 6,
+      "chart_rank": 55,
+      "determinant_degree": 60,
+      "target_adic_valuation": 60,
+      "nonzero_scalar": 123,
+      "field_roots": [0],
+      "compressed_monomial_words": 2,
+      "polynomial_products": 107910,
+      "exact_divisions": 51039,
+      "maximum_intermediate_degree": 117
+    }
+  ],
+  "numeric_determinant_checks": 381,
+  "exception_test": "t != 0",
+  "toy_expected_resampling_trials": 1.007936507936508,
+  "branch_test_fits_toy_B2": true,
+  "whole_solver_admissible": false,
+  "claim_boundary": "bounded exact chart determinants; no asymptotic determinant-factorization or coefficient-circuit bound"
+}

@@ -59,6 +59,9 @@ fn candidate_ledger() -> Value {
          "reason":"requires compatible filters; a prime-order group has no nontrivial quotient and coordinate bits are not homomorphisms"},
         {"lead":"summation-polynomial Groebner solving","status":"rejected",
          "reason":"published prime-field variants remain worse than rho and solving-degree control is unproved asymptotically"},
+        {"lead":"explicit dense target-image eliminant","status":"rejected",
+         "best_supported_exponent":1.0,
+         "reason":"at B=r^(1/6), the generic six-summand target image has Theta(B^6)=Theta(r) roots and coefficients, exceeding the B^2 setup and storage budget"},
         {"lead":"same-field genus-2 cover","status":"rejected",
          "reason":"the Isogeny Labs transfer ledger classifies every deployed prime-field row as boundary"},
         {"lead":"isogeny walks and ordinary-curve endomorphisms","status":"constant-factor only"},
@@ -109,6 +112,8 @@ fn report() -> Value {
             "generic_pair_set_three_sum":{"pair_set_size_exponent":1.0/3.0,"per_target_exponent":2.0/3.0,"all_B_relation_targets_exponent":5.0/6.0,"admissible":false},
             "generic_three_plus_three":{"setup_exponent":0.5,"memory_exponent":0.5,"per_target_exponent":0.5,"all_B_relation_targets_exponent":2.0/3.0,"admissible":false},
             "generic_four_plus_two":{"setup_exponent":2.0/3.0,"memory_exponent":2.0/3.0,"per_target_exponent":1.0/3.0,"all_B_relation_targets_exponent":0.5,"admissible":false},
+            "dense_target_image_eliminant":{"generic_degree":"Theta(B^6)=Theta(r)","setup_exponent":1.0,"memory_exponent":1.0,"admissible":false,
+                "claim_boundary":"does not rule out compressed or query-driven target-parametric representations"},
             "required_shared_elimination":{"maximum_setup_and_memory_exponent":1.0/3.0,"maximum_all_queries_exponent":1.0/3.0,"maximum_amortized_per_query_exponent":1.0/6.0,
                 "missing_property":"coordinate-specific compression of target dependence; pair-table reuse alone is insufficient"}
         },

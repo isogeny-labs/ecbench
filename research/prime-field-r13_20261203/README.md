@@ -28,6 +28,9 @@ cargo run --locked --release --bin prime-f4-template-bench
 # Expanded 28-composition, three-point cross-replay family.
 PRIME_F4_FACTOR_BASE_SIZE=3 \
   cargo run --locked --release --bin prime-f4-template-bench
+
+# Exact dense target-image eliminant degree gate.
+cargo run --locked --release --bin prime-target-image-gate
 ```
 
 The programs remove private witnesses before every solver call and independently
@@ -39,6 +42,9 @@ See [AUDIT.md](AUDIT.md), [SIX_SUMMAND_RESULTS.md](SIX_SUMMAND_RESULTS.md), and
 counters, limitations, and conclusions. The compact cross-replay counters are
 also available as
 [F4_CROSS_REPLAY_SUMMARY.json](F4_CROSS_REPLAY_SUMMARY.json).
+The target-image derivation and counters are in
+[TARGET_IMAGE_RESULTS.md](TARGET_IMAGE_RESULTS.md) and
+[TARGET_IMAGE_SUMMARY.json](TARGET_IMAGE_SUMMARY.json).
 
 ## Checks
 

@@ -1,0 +1,25 @@
+{
+  "schema": "prime-target-row-normalization-trace-v1",
+  "field": 127,
+  "curve": {"a": 33, "b": 77},
+  "targets_per_cell": 126,
+  "cells": [
+    {"B":2,"degree":4,"target_rank":1,"maximum_row_eliminations":0,"zero_elimination_targets":126,"maximum_normalization_shift_templates":1,"maximum_cached_normalization_operations":9,"maximum_interaction_operations":0,"ordinary_query_operations":29,"cached_query_operations":29,"maximum_cache_field_elements":16},
+    {"B":2,"degree":5,"target_rank":10,"maximum_row_eliminations":1,"zero_elimination_targets":1,"maximum_normalization_shift_templates":2,"maximum_cached_normalization_operations":21,"maximum_interaction_operations":16,"ordinary_query_operations":129,"cached_query_operations":57,"maximum_cache_field_elements":38},
+    {"B":2,"degree":6,"target_rank":55,"maximum_row_eliminations":20,"zero_elimination_targets":0,"maximum_normalization_shift_templates":8,"maximum_cached_normalization_operations":111,"maximum_interaction_operations":356,"ordinary_query_operations":1044,"cached_query_operations":597,"maximum_cache_field_elements":206},
+    {"B":3,"degree":4,"target_rank":1,"maximum_row_eliminations":0,"zero_elimination_targets":126,"maximum_normalization_shift_templates":1,"maximum_cached_normalization_operations":10,"maximum_interaction_operations":0,"ordinary_query_operations":24,"cached_query_operations":24,"maximum_cache_field_elements":18},
+    {"B":3,"degree":5,"target_rank":10,"maximum_row_eliminations":0,"zero_elimination_targets":126,"maximum_normalization_shift_templates":2,"maximum_cached_normalization_operations":20,"maximum_interaction_operations":0,"ordinary_query_operations":122,"cached_query_operations":42,"maximum_cache_field_elements":36},
+    {"B":3,"degree":6,"target_rank":55,"maximum_row_eliminations":1,"zero_elimination_targets":1,"maximum_normalization_shift_templates":3,"maximum_cached_normalization_operations":33,"maximum_interaction_operations":18,"ordinary_query_operations":593,"cached_query_operations":73,"maximum_cache_field_elements":60}
+  ],
+  "matched_excess_degree": [
+    {"D_minus_B":2,"B2_degree":4,"B3_degree":5,"cached_query_operation_ratio":1.4482758620689655},
+    {"D_minus_B":3,"B2_degree":5,"B3_degree":6,"cached_query_operation_ratio":1.280701754385965}
+  ],
+  "B_ratio": 1.5,
+  "ordinary_and_cached_rref_match_for_every_target": true,
+  "all_nonzero_target_ranks_and_pivot_signatures_match": true,
+  "cached_work_fits_toy_B_in_every_cell": false,
+  "cache_storage_fits_toy_B2_in_every_cell": false,
+  "admissible_r13_algorithm_found": false,
+  "claim_boundary": "two non-nested deterministic planted factor bases on one toy curve; bounded Macaulay slices without later F4 or an asymptotic recurrence"
+}

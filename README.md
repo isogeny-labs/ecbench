@@ -42,6 +42,16 @@ native Rust workloads and shared record/checker changes continue to belong in
 the pinned `crypto` library. Its session receipts and replay requirements apply
 when integrating these fixtures into native benchmark runs.
 
+## Prime-field `r^(1/3)` audit
+
+[research/prime-field-r13_20261203](research/prime-field-r13_20261203/README.md)
+contains a Rust-only, fully charged audit of proposed classical single-target
+`r^(1/3+o(1))` ECDLP routes for ordinary prime-field curves. It includes an
+executable exponent gate, matched six-summand PDP controls using the pinned
+`crypto` implementation, and a target-specialization probe for affine-chain F4.
+The result is negative: no admissible algorithm was found, and the exact missing
+coordinate-specific solver contract is recorded for follow-up.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE); to report a vulnerability, and for the acceptable-use policy, see [SECURITY.md](SECURITY.md). A build also compiles the pinned `crypto` source, which carries its own licence terms.

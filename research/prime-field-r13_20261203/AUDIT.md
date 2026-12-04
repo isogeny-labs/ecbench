@@ -1,0 +1,131 @@
+# Ordinary prime-field ECDLP: the `r^(1/3)` gate
+
+Status: **no admissible algorithm found**. This audit does not prove a lower
+bound against every coordinate-specific algebraic algorithm. It identifies the
+missing algorithmic result that every examined route requires.
+
+## Scope
+
+The target is one discrete logarithm in a prime-order subgroup of an ordinary
+elliptic curve over a prime field. The complete cost must be
+`r^(1/3+o(1))`, including preprocessing, relation collection, linear algebra,
+descent, and memory. Work amortized over many discrete-log targets, special weak
+curves, extension-field descent, point-decomposition oracles, and toy
+solving-degree observations are not accepted.
+
+## Factor-base obstruction
+
+Let `B=r^beta` be the factor-base size and let a relation contain `m`
+summands. Under the usual uniformity model, a random point is decomposable with
+probability
+
+```text
+p_rel = min(1, B^m/r) = r^(-max(0, 1-m beta)).
+```
+
+There are `Theta(B)` unknown logarithms and therefore `Theta(B)` useful
+relations. Constant-row-weight sparse Wiedemann/Lanczos costs `Theta(B^2)`
+field operations and `Theta(B)` memory.
+
+If point decomposition is made free, balancing relation collection with sparse
+linear algebra gives `beta=1/(m+1)` and exponent `2/(m+1)`, apparently reaching
+`1/3` at `m=5`. This is not an algorithm: it omits the PDP.
+
+For generic meet in the middle, store the larger half-list and enumerate the
+smaller half for every relation target. At the optimal `beta=1/m` the phase
+exponents are
+
+```text
+setup and memory:        ceil(m/2)/m
+all B relation targets: (floor(m/2)+1)/m
+sparse linear algebra:   2/m
+one-target descent:      floor(m/2)/m
+```
+
+The total `(floor(m/2)+1)/m` is strictly greater than `1/2` for every finite
+`m`. In the tempting `m=6`, `beta=1/6` cell, linear algebra is `r^(1/3)`, but
+setup and memory are `r^(1/2)` and relation collection is `r^(2/3)`.
+
+The generic-group lower bound rules out a solution that merely rearranges group
+operations. It does not rule out a new coordinate-specific method.
+
+## Six-summand solver contract
+
+For `m=6`, `B=r^(1/6)`, a qualifying coordinate-specific solver must satisfy
+
+```text
+setup:                         at most r^(1/3+o(1))
+each decomposition, amortized: at most r^(1/6+o(1))
+all B relation queries:        at most r^(1/3+o(1))
+one-target descent:            at most r^(1/3+o(1))
+memory:                        at most r^(1/3+o(1))
+```
+
+The matched implementation encodes the problem as an affine chain of `S3`
+equations and checks every candidate in the elliptic-curve group. Exact
+enumeration and generic BSGS are positive controls. The first run rejects the
+current F4 and prefix-root implementations as candidates; see
+[SIX_SUMMAND_RESULTS.md](SIX_SUMMAND_RESULTS.md).
+
+## Shared-elimination gate
+
+At `B=r^(1/6)`, storing every pair sum fits at `B^2=r^(1/3)`. The remaining
+problem is three-sum on the pair set:
+
+```text
+pair-set three-sum, all targets: B^5 = r^(5/6)
+generic 3+3, setup/memory:       B^3 = r^(1/2)
+generic 3+3, all targets:        B^4 = r^(2/3)
+generic 4+2, setup/memory:       B^4 = r^(2/3)
+```
+
+Pair-table reuse alone therefore fails. After at most `B^2` setup and memory,
+all `B` queries must take only `B^2` additional work, or `B` amortized work per
+query. This requires coordinate-specific compression of target dependence.
+
+Recent 3SUM-indexing improvements do not instantiate this contract: their
+improved tradeoff applies in a superlinear-space range, whereas the pair-set
+memory budget here is linear in the pair-set size.
+
+## Target-template probe
+
+Seven six-summand targets were solved on one fixed curve and factor base. All
+followed the same outer event-kind sequence, but every coefficient-free F4
+trace differed. Root basis size ranged from 10 to 33; solving degree changed;
+one specialization changed the largest matrix. A specialized target trace
+cannot simply be replayed across relation targets. See
+[F4_TEMPLATE_RESULTS.md](F4_TEMPLATE_RESULTS.md).
+
+This does not disprove a symbolic comprehensive Gröbner basis over the target
+coordinate. Such a construction must encode genuine specialization branches
+and prove both its size and total specialization cost fit `r^(1/3+o(1))`. No
+such result was found.
+
+## Audited lead ledger
+
+| Lead | Fully charged outcome |
+|---|---|
+| Semaev small-coordinate base | Conditional on the missing bounded PDP solver. |
+| Direct/balanced summation polynomials | Toy degree observations do not establish asymptotic cost. |
+| Random factor bases / Gröbner systems | Published prime-field variants remain worse than rho. |
+| Affine cosets and large primes | Constants and probabilities; no established exponent change. |
+| Secant monodromy + Chebotarev | Can prove relation probabilities, not perform PDP or linear algebra. |
+| Same-field genus-2 transfer | Isogeny Labs classifies deployed prime-field rows as boundary. |
+| Isogeny walks / endomorphisms | Null or constant-factor results. |
+| Pairing transfer | Useful only for excluded small-embedding-degree curves. |
+| Trace-zero / GHS / Weil descent | Extension-field route, outside this scope. |
+
+The pinned Isogeny Labs prime-field toy pipeline independently fits exponent
+`0.841` (95% CI `[0.646,0.953]`) for MITM and `1.005` (95% CI
+`[0.880,1.077]`) for subtraction. These measurements support the rejection but
+are not an asymptotic proof.
+
+## Sources
+
+- I. Semaev, [Summation polynomials and the discrete logarithm problem on elliptic curves](https://eprint.iacr.org/2004/031).
+- A. Amadori, S. Pintore, M. Sala, [On the discrete logarithm problem for prime-field elliptic curves](https://eprint.iacr.org/2017/609).
+- G. McGuire, M. Mueller, [A new index calculus algorithm for the elliptic curve discrete logarithm problem](https://eprint.iacr.org/2017/1262).
+- V. Shoup, [Lower Bounds for Discrete Logarithms and Related Problems](https://www.shoup.net/papers/dlbounds1.pdf).
+- I. Dinur, A. Golovnev, [Improved Time-Space Tradeoffs for 3SUM-Indexing](https://arxiv.org/abs/2512.04258).
+
+Literature and repository audit date: 2026-12-03.

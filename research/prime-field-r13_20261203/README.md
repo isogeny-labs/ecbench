@@ -1,0 +1,47 @@
+# Ordinary prime-field ECDLP `r^(1/3)` audit
+
+This directory preserves the Rust-only negative-result audit for a classical,
+single-target ECDLP in a prime-order subgroup of an ordinary elliptic curve over
+a prime field. The acceptance rule charges preprocessing, relation collection,
+sparse linear algebra, descent, and memory. Supersingular transfers,
+extension-field descent, multi-target amortization, weak curves, free
+point-decomposition oracles, and bounded toy solving-degree observations do not
+qualify.
+
+No admissible `r^(1/3+o(1))` algorithm was found. The executable gate identifies
+the missing obligation: a proved coordinate-specific six-summand decomposition
+solver with at most `r^(1/3+o(1))` setup and memory and
+`r^(1/6+o(1))` amortized work per mandatory relation query.
+
+## Programs
+
+```sh
+# Machine-readable exponent and candidate gate.
+cargo run --locked --release --bin prime-third-gate
+
+# Matched planted positive controls using the pinned Isogeny Labs crypto code.
+cargo run --locked --release --bin prime-six-summand-bench
+
+# Target-specialization stability of affine-chain F4 traces.
+cargo run --locked --release --bin prime-f4-template-bench
+```
+
+The programs remove private witnesses before every solver call and independently
+replay reported curve decompositions. The planted runs are correctness and
+implementation discriminators only; they are not asymptotic evidence.
+
+See [AUDIT.md](AUDIT.md), [SIX_SUMMAND_RESULTS.md](SIX_SUMMAND_RESULTS.md), and
+[F4_TEMPLATE_RESULTS.md](F4_TEMPLATE_RESULTS.md) for the derivations, frozen
+counters, limitations, and conclusions.
+
+## Checks
+
+```sh
+cargo test --locked --all-targets
+cargo clippy --locked --all-targets -- -D warnings
+rustfmt --edition 2021 --check src/bin/*.rs
+```
+
+Direct `rustfmt` is intentional: the pinned crypto checkout contains a missing
+optional research-workspace member, so `cargo fmt --all` cannot finish loading
+that dependency's workspace metadata.

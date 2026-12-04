@@ -1,0 +1,178 @@
+//! Exponent-accounting gate for prime-field ECDLP index-calculus proposals.
+//!
+//! This is deliberately not an ECDLP solver. It rejects proposals which only
+//! reach r^(1/3) after silently making point decomposition free. Exponents are
+//! charged in powers of the prime subgroup order r.
+
+use serde_json::{json, Value};
+
+const RHO_EXPONENT: f64 = 0.5;
+const TARGET_EXPONENT: f64 = 1.0 / 3.0;
+
+fn mitm_row(m: usize) -> Value {
+    assert!(m >= 2);
+    let lower = m / 2;
+    let upper = m.div_ceil(2);
+    let beta = 1.0 / m as f64;
+    let setup = upper as f64 * beta;
+    let relation_collection = (lower + 1) as f64 * beta;
+    let linear_algebra = 2.0 * beta;
+    let descent = lower as f64 * beta;
+    let total = setup
+        .max(relation_collection)
+        .max(linear_algebra)
+        .max(descent);
+    let oracle_beta = 1.0 / (m + 1) as f64;
+
+    json!({
+        "summands_m": m,
+        "factor_base_beta": beta,
+        "generic_mitm": {
+            "setup_exponent": setup,
+            "relation_collection_exponent": relation_collection,
+            "linear_algebra_exponent": linear_algebra,
+            "descent_exponent": descent,
+            "memory_exponent": setup,
+            "total_time_exponent": total,
+            "beats_rho": total < RHO_EXPONENT,
+            "meets_one_third": total <= TARGET_EXPONENT
+        },
+        "free_decomposition_oracle": {
+            "admissible": false,
+            "factor_base_beta": oracle_beta,
+            "total_time_exponent": 2.0 * oracle_beta,
+            "reason": "point decomposition is the dominant unproved algorithmic obligation"
+        }
+    })
+}
+
+fn candidate_ledger() -> Value {
+    json!([
+        {"lead":"generic group algorithm","status":"rejected","best_supported_exponent":0.5,
+         "reason":"generic discrete-log lower bound; a qualifying algorithm must exploit coordinates"},
+        {"lead":"prime-field Semaev small-coordinate factor base","status":"open obligation",
+         "reason":"the advertised improvement is conditional on an efficient bounded point-decomposition solver"},
+        {"lead":"generic meet-in-the-middle point decomposition","status":"rejected",
+         "infimum_as_m_tends_to_infinity":0.5,"attained_for_finite_m":false,
+         "reason":"the optimized finite-m exponent is (floor(m/2)+1)/m, strictly above 1/2"},
+        {"lead":"generalized birthday or Wagner decomposition","status":"rejected for generic prime-order curves",
+         "reason":"requires compatible filters; a prime-order group has no nontrivial quotient and coordinate bits are not homomorphisms"},
+        {"lead":"summation-polynomial Groebner solving","status":"rejected",
+         "reason":"published prime-field variants remain worse than rho and solving-degree control is unproved asymptotically"},
+        {"lead":"same-field genus-2 cover","status":"rejected",
+         "reason":"the Isogeny Labs transfer ledger classifies every deployed prime-field row as boundary"},
+        {"lead":"isogeny walks and ordinary-curve endomorphisms","status":"constant-factor only"},
+        {"lead":"pairing transfer","status":"out of scope or boundary",
+         "reason":"useful embedding degree is a weak special class"},
+        {"lead":"secant monodromy and finite-field Chebotarev","status":"theorem lead only",
+         "reason":"can justify relation probabilities but supplies neither decomposition nor faster linear algebra"},
+        {"lead":"large-prime variants, affine cosets, and factor-base symmetries","status":"constant-factor only"}
+    ])
+}
+
+fn report() -> Value {
+    json!({
+        "schema":"prime-field-r13-gate-v1",
+        "scope":"classical single-target ECDLP in a prime-order subgroup of an ordinary curve over a prime field",
+        "cost_unit":"exponent e in r^(e+o(1))",
+        "baselines":{"pollard_rho_time":RHO_EXPONENT,"required_total_time":TARGET_EXPONENT},
+        "model":{
+            "factor_base_size":"B=r^beta",
+            "relation_probability":"min(1, B^m/r)",
+            "relations_required":"Theta(B)",
+            "sparse_linear_algebra":"Theta(B^2) field operations and Theta(B) words for constant row weight",
+            "single_target_descent":"charged separately",
+            "preprocessing":"charged to the one target"
+        },
+        "critical_cell_m6_beta_1_6":{
+            "setup_exponent":0.5,"relation_collection_exponent":2.0/3.0,
+            "linear_algebra_exponent":1.0/3.0,"descent_exponent":0.5,
+            "memory_exponent":0.5,"total_time_exponent":2.0/3.0
+        },
+        "next_solver_contract_m6_beta_1_6":{
+            "representation":"balanced S3 tree compared with direct S7",
+            "relation_probability_exponent":0.0,"relations_required_exponent":1.0/6.0,
+            "maximum_amortized_decomposition_exponent":1.0/6.0,
+            "maximum_setup_exponent":1.0/3.0,"maximum_memory_exponent":1.0/3.0,
+            "linear_algebra_exponent":1.0/3.0,"descent_maximum_exponent":1.0/3.0,
+            "proof_obligations":[
+                "constant-probability completeness for ordinary prime-field curves",
+                "all roots lift to exact signed elliptic-curve decompositions",
+                "setup plus all relation queries has exponent at most 1/3",
+                "memory has exponent at most 1/3",
+                "the bound is asymptotic and does not assume bounded toy solving degree"
+            ]
+        },
+        "shared_elimination_gate_m6_beta_1_6":{
+            "factor_base_symbol":"B=r^(1/6)",
+            "pair_sum_precomputation":{"entries":"B^2","setup_exponent":1.0/3.0,"memory_exponent":1.0/3.0,"admissible_by_itself":true},
+            "generic_pair_set_three_sum":{"pair_set_size_exponent":1.0/3.0,"per_target_exponent":2.0/3.0,"all_B_relation_targets_exponent":5.0/6.0,"admissible":false},
+            "generic_three_plus_three":{"setup_exponent":0.5,"memory_exponent":0.5,"per_target_exponent":0.5,"all_B_relation_targets_exponent":2.0/3.0,"admissible":false},
+            "generic_four_plus_two":{"setup_exponent":2.0/3.0,"memory_exponent":2.0/3.0,"per_target_exponent":1.0/3.0,"all_B_relation_targets_exponent":0.5,"admissible":false},
+            "required_shared_elimination":{"maximum_setup_and_memory_exponent":1.0/3.0,"maximum_all_queries_exponent":1.0/3.0,"maximum_amortized_per_query_exponent":1.0/6.0,
+                "missing_property":"coordinate-specific compression of target dependence; pair-table reuse alone is insufficient"}
+        },
+        "mitm_sweep":(2..=32).map(mitm_row).collect::<Vec<_>>(),
+        "isogeny_labs_prime_toy_evidence":{
+            "mitm_fitted_exponent":0.8406832362282202_f64,
+            "mitm_ci95":[0.6459284285311702_f64,0.952810259922878_f64],
+            "subtract_fitted_exponent":1.0054133004771053_f64,
+            "subtract_ci95":[0.8804901426557046_f64,1.0768766701311252_f64],
+            "warning":"toy measurements are supporting evidence, not an asymptotic proof"
+        },
+        "candidate_ledger":candidate_ledger(),
+        "admissible_candidate_found":false,
+        "blocking_obligation":"construct and prove a coordinate-specific prime-field point-decomposition algorithm whose fully charged setup, relation collection, sparse linear algebra, descent, and memory total r^(1/3+o(1))"
+    })
+}
+
+fn validate(report: &Value) {
+    assert_eq!(report["admissible_candidate_found"], false);
+    assert_eq!(
+        report["critical_cell_m6_beta_1_6"]["total_time_exponent"],
+        json!(2.0 / 3.0)
+    );
+    let rows = report["mitm_sweep"].as_array().expect("MITM sweep array");
+    assert_eq!(rows.len(), 31);
+    for row in rows {
+        assert!(row["generic_mitm"]["total_time_exponent"].as_f64().unwrap() > RHO_EXPONENT);
+        assert_eq!(row["free_decomposition_oracle"]["admissible"], false);
+    }
+}
+
+fn main() {
+    let report = report();
+    validate(&report);
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_finite_mitm_split_is_strictly_worse_than_rho() {
+        for m in 2..=10_000 {
+            assert!(
+                mitm_row(m)["generic_mitm"]["total_time_exponent"]
+                    .as_f64()
+                    .unwrap()
+                    > RHO_EXPONENT
+            );
+        }
+    }
+
+    #[test]
+    fn oracle_rows_are_never_admissible() {
+        for m in 5..=32 {
+            let row = mitm_row(m);
+            assert!(
+                row["free_decomposition_oracle"]["total_time_exponent"]
+                    .as_f64()
+                    .unwrap()
+                    <= TARGET_EXPONENT
+            );
+            assert_eq!(row["free_decomposition_oracle"]["admissible"], false);
+        }
+    }
+}

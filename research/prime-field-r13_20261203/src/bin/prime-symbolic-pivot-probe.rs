@@ -2,7 +2,7 @@
 //! Macaulay slices.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crypto_lib::cryptanalysis::{f4_fp, groebner_f4::cmp_monomial};
 use serde_json::json;
@@ -17,8 +17,104 @@ type Monomial = Vec<u32>;
 type NumericRow = BTreeMap<Monomial, u64>;
 type SymbolicRow = BTreeMap<Monomial, Uni>;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Uni(Vec<u64>);
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum CircuitNode {
+    Constant(u64),
+    Parameter,
+    Add(usize, usize),
+    Multiply(usize, usize),
+}
+
+#[derive(Default)]
+struct CircuitArena {
+    nodes: Vec<CircuitNode>,
+    ids: BTreeMap<CircuitNode, usize>,
+}
+
+impl CircuitArena {
+    fn intern(&mut self, node: CircuitNode) -> usize {
+        if let Some(id) = self.ids.get(&node) {
+            return *id;
+        }
+        let id = self.nodes.len();
+        self.nodes.push(node.clone());
+        self.ids.insert(node, id);
+        id
+    }
+
+    fn constant(&mut self, value: u64) -> usize {
+        self.intern(CircuitNode::Constant(value % P))
+    }
+
+    fn parameter(&mut self) -> usize {
+        self.intern(CircuitNode::Parameter)
+    }
+
+    fn is_constant(&self, id: usize, value: u64) -> bool {
+        self.nodes[id] == CircuitNode::Constant(value % P)
+    }
+
+    fn add(&mut self, mut left: usize, mut right: usize) -> usize {
+        if self.is_constant(left, 0) {
+            return right;
+        }
+        if self.is_constant(right, 0) {
+            return left;
+        }
+        if left > right {
+            std::mem::swap(&mut left, &mut right);
+        }
+        self.intern(CircuitNode::Add(left, right))
+    }
+
+    fn multiply(&mut self, mut left: usize, mut right: usize) -> usize {
+        if self.is_constant(left, 0) || self.is_constant(right, 0) {
+            return self.constant(0);
+        }
+        if self.is_constant(left, 1) {
+            return right;
+        }
+        if self.is_constant(right, 1) {
+            return left;
+        }
+        if left > right {
+            std::mem::swap(&mut left, &mut right);
+        }
+        self.intern(CircuitNode::Multiply(left, right))
+    }
+
+    fn encode_horner(&mut self, polynomial: &Uni) -> usize {
+        if polynomial.is_zero() {
+            return self.constant(0);
+        }
+        let parameter = self.parameter();
+        let mut coefficients = polynomial.0.iter().rev();
+        let mut accumulator = self.constant(*coefficients.next().unwrap());
+        for coefficient in coefficients {
+            let product = self.multiply(accumulator, parameter);
+            let constant = self.constant(*coefficient);
+            accumulator = self.add(product, constant);
+        }
+        accumulator
+    }
+
+    fn evaluate(&self, target: u64) -> Vec<u64> {
+        let mut values = Vec::with_capacity(self.nodes.len());
+        for node in &self.nodes {
+            let value = match *node {
+                CircuitNode::Constant(value) => value,
+                CircuitNode::Parameter => target % P,
+                CircuitNode::Add(left, right) => (values[left] + values[right]) % P,
+                CircuitNode::Multiply(left, right) => values[left] * values[right] % P,
+            };
+            values.push(value);
+        }
+        values
+    }
+}
 
 impl Uni {
     fn new(mut coefficients: Vec<u64>) -> Self {
@@ -444,6 +540,439 @@ fn specialized_rank(rows: &[SymbolicRow], target: u64) -> usize {
     numeric_rref(numeric).len()
 }
 
+fn coefficient_circuit(pivots: &[(Monomial, SymbolicRow)]) -> serde_json::Value {
+    let coefficients = pivots
+        .iter()
+        .flat_map(|(_, row)| row.values())
+        .collect::<Vec<_>>();
+    let unique = coefficients
+        .iter()
+        .map(|coefficient| (*coefficient).clone())
+        .collect::<BTreeSet<_>>();
+    let unique_expanded_coefficients = unique
+        .iter()
+        .map(|coefficient| coefficient.0.len())
+        .sum::<usize>();
+    let mut arena = CircuitArena::default();
+    let roots = unique
+        .iter()
+        .map(|coefficient| (coefficient.clone(), arena.encode_horner(coefficient)))
+        .collect::<BTreeMap<_, _>>();
+    for target in 0..P {
+        let values = arena.evaluate(target);
+        for (polynomial, root) in &roots {
+            assert_eq!(values[*root], polynomial.eval(target));
+        }
+    }
+    let constants = arena
+        .nodes
+        .iter()
+        .filter(|node| matches!(node, CircuitNode::Constant(_)))
+        .count();
+    let parameters = arena
+        .nodes
+        .iter()
+        .filter(|node| matches!(node, CircuitNode::Parameter))
+        .count();
+    let additions = arena
+        .nodes
+        .iter()
+        .filter(|node| matches!(node, CircuitNode::Add(_, _)))
+        .count();
+    let multiplications = arena
+        .nodes
+        .iter()
+        .filter(|node| matches!(node, CircuitNode::Multiply(_, _)))
+        .count();
+    let operation_nodes = additions + multiplications;
+    let compact_payload_words = constants + 2 * operation_nodes + coefficients.len();
+    json!({
+        "coefficient_occurrences":coefficients.len(),
+        "distinct_polynomial_values":unique.len(),
+        "unique_expanded_field_coefficients":unique_expanded_coefficients,
+        "horner_dag_nodes":arena.nodes.len(),
+        "constant_nodes":constants,
+        "parameter_nodes":parameters,
+        "addition_nodes":additions,
+        "multiplication_nodes":multiplications,
+        "edges":2 * operation_nodes,
+        "compact_payload_words":compact_payload_words,
+        "encoding":"hash-consed Horner DAG; payload counts one word per constant, two child references per operation, and one root reference per coefficient occurrence; node tags and row monomials excluded",
+        "exhaustive_evaluation_matches_expanded_polynomials":true
+    })
+}
+
+fn specialized_rows(rows: &[SymbolicRow], target: u64) -> Vec<NumericRow> {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .filter_map(|(monomial, coefficient)| {
+                    let value = coefficient.eval(target);
+                    (value != 0).then(|| (monomial.clone(), value))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn restricted_specialized_rank(
+    rows: &[SymbolicRow],
+    target: u64,
+    columns: &BTreeSet<Monomial>,
+) -> usize {
+    let restricted = specialized_rows(rows, target)
+        .into_iter()
+        .map(|row| {
+            row.into_iter()
+                .filter(|(monomial, _)| columns.contains(monomial))
+                .collect()
+        })
+        .collect();
+    numeric_rref(restricted).len()
+}
+
+fn capped_binomial(n: usize, k: usize, cap: usize) -> usize {
+    let k = k.min(n - k);
+    let mut value = 1usize;
+    for index in 0..k {
+        value = value.saturating_mul(n - index) / (index + 1);
+        if value > cap {
+            return cap + 1;
+        }
+    }
+    value
+}
+
+fn combinations(items: &[Monomial], choose: usize) -> Vec<Vec<Monomial>> {
+    fn visit(
+        items: &[Monomial],
+        choose: usize,
+        start: usize,
+        current: &mut Vec<Monomial>,
+        out: &mut Vec<Vec<Monomial>>,
+    ) {
+        if current.len() == choose {
+            out.push(current.clone());
+            return;
+        }
+        let remaining = choose - current.len();
+        for index in start..=items.len() - remaining {
+            current.push(items[index].clone());
+            visit(items, choose, index + 1, current, out);
+            current.pop();
+        }
+    }
+    let mut out = Vec::new();
+    visit(items, choose, 0, &mut Vec::new(), &mut out);
+    out
+}
+
+fn maximum_common_independent_columns(
+    rows: &[SymbolicRow],
+    left_target: u64,
+    right_target: u64,
+    ground: &[Monomial],
+) -> (BTreeSet<Monomial>, usize) {
+    let mut selected = BTreeSet::<usize>::new();
+    let mut rank_tests = 0usize;
+    loop {
+        let mut predecessor = vec![None; ground.len()];
+        let mut visited = vec![false; ground.len()];
+        let mut queue = VecDeque::new();
+        for (outside, was_visited) in visited.iter_mut().enumerate() {
+            if selected.contains(&outside) {
+                continue;
+            }
+            let mut trial = selected.clone();
+            trial.insert(outside);
+            let columns = trial
+                .iter()
+                .map(|index| ground[*index].clone())
+                .collect::<BTreeSet<_>>();
+            rank_tests += 1;
+            if restricted_specialized_rank(rows, left_target, &columns) == trial.len() {
+                *was_visited = true;
+                queue.push_back(outside);
+            }
+        }
+        let mut sink = None;
+        while let Some(vertex) = queue.pop_front() {
+            if !selected.contains(&vertex) {
+                let mut trial = selected.clone();
+                trial.insert(vertex);
+                let columns = trial
+                    .iter()
+                    .map(|index| ground[*index].clone())
+                    .collect::<BTreeSet<_>>();
+                rank_tests += 1;
+                if restricted_specialized_rank(rows, right_target, &columns) == trial.len() {
+                    sink = Some(vertex);
+                    break;
+                }
+                for inside in selected.iter().copied() {
+                    if visited[inside] {
+                        continue;
+                    }
+                    let mut exchanged = selected.clone();
+                    exchanged.remove(&inside);
+                    exchanged.insert(vertex);
+                    let columns = exchanged
+                        .iter()
+                        .map(|index| ground[*index].clone())
+                        .collect::<BTreeSet<_>>();
+                    rank_tests += 1;
+                    if restricted_specialized_rank(rows, right_target, &columns) == exchanged.len()
+                    {
+                        visited[inside] = true;
+                        predecessor[inside] = Some(vertex);
+                        queue.push_back(inside);
+                    }
+                }
+            } else {
+                for (outside, was_visited) in visited.iter_mut().enumerate() {
+                    if selected.contains(&outside) || *was_visited {
+                        continue;
+                    }
+                    let mut exchanged = selected.clone();
+                    exchanged.remove(&vertex);
+                    exchanged.insert(outside);
+                    let columns = exchanged
+                        .iter()
+                        .map(|index| ground[*index].clone())
+                        .collect::<BTreeSet<_>>();
+                    rank_tests += 1;
+                    if restricted_specialized_rank(rows, left_target, &columns) == exchanged.len() {
+                        *was_visited = true;
+                        predecessor[outside] = Some(vertex);
+                        queue.push_back(outside);
+                    }
+                }
+            }
+        }
+        let Some(mut vertex) = sink else {
+            break;
+        };
+        loop {
+            if !selected.insert(vertex) {
+                selected.remove(&vertex);
+            }
+            let Some(previous) = predecessor[vertex] else {
+                break;
+            };
+            vertex = previous;
+        }
+        let columns = selected
+            .iter()
+            .map(|index| ground[*index].clone())
+            .collect::<BTreeSet<_>>();
+        assert_eq!(
+            restricted_specialized_rank(rows, left_target, &columns),
+            selected.len()
+        );
+        assert_eq!(
+            restricted_specialized_rank(rows, right_target, &columns),
+            selected.len()
+        );
+    }
+    (
+        selected
+            .into_iter()
+            .map(|index| ground[index].clone())
+            .collect(),
+        rank_tests,
+    )
+}
+
+fn stable_pivot_columns(rows: &[SymbolicRow], generic_rank: usize) -> serde_json::Value {
+    let mut signatures = BTreeMap::<Vec<Monomial>, Vec<u64>>::new();
+    for target in 0..P {
+        let pivots = numeric_rref(specialized_rows(rows, target))
+            .into_keys()
+            .collect::<Vec<_>>();
+        assert_eq!(pivots.len(), generic_rank);
+        signatures.entry(pivots).or_default().push(target);
+    }
+    let largest_signature_class = signatures.values().map(Vec::len).max().unwrap_or(0);
+    let observed_union = signatures
+        .keys()
+        .flatten()
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+    let dominant_signature = signatures
+        .iter()
+        .max_by_key(|(_, targets)| targets.len())
+        .map(|(columns, _)| columns.iter().cloned().collect::<BTreeSet<_>>())
+        .unwrap();
+    let dominant_targets = signatures
+        .iter()
+        .max_by_key(|(_, targets)| targets.len())
+        .map(|(_, targets)| targets.clone())
+        .unwrap();
+    let exceptional_targets = (0..P)
+        .filter(|target| !dominant_targets.contains(target))
+        .collect::<Vec<_>>();
+    let all_columns = rows
+        .iter()
+        .flat_map(|row| row.keys().cloned())
+        .collect::<BTreeSet<_>>();
+    let search_cap = 4_096usize;
+    let mut rank_tests = 0usize;
+    let mut stable_observed_signature = None;
+    for columns in signatures.keys() {
+        let column_set = columns.iter().cloned().collect::<BTreeSet<_>>();
+        let mut works = true;
+        for target in 0..P {
+            rank_tests += 1;
+            if restricted_specialized_rank(rows, target, &column_set) != generic_rank {
+                works = false;
+                break;
+            }
+        }
+        if works {
+            stable_observed_signature = Some(columns.clone());
+            break;
+        }
+    }
+    let mut candidates_tested = 0usize;
+    let mut exhaustive_through_size = generic_rank.saturating_sub(1);
+    let mut minimum_pool = None;
+    'sizes: for size in generic_rank..=observed_union.len() {
+        let count = capped_binomial(observed_union.len(), size, search_cap - candidates_tested);
+        if count > search_cap - candidates_tested {
+            break;
+        }
+        for columns in combinations(&observed_union, size) {
+            candidates_tested += 1;
+            let column_set = columns.iter().cloned().collect::<BTreeSet<_>>();
+            let mut works = true;
+            for target in 0..P {
+                rank_tests += 1;
+                if restricted_specialized_rank(rows, target, &column_set) != generic_rank {
+                    works = false;
+                    break;
+                }
+            }
+            if works {
+                minimum_pool = Some(json!({
+                    "columns":columns,
+                    "column_count":size,
+                    "rank":generic_rank,
+                    "overhead_columns":size - generic_rank,
+                    "verified_targets":P
+                }));
+                exhaustive_through_size = size;
+                break 'sizes;
+            }
+        }
+        exhaustive_through_size = size;
+    }
+    let stable_square_minor = minimum_pool
+        .as_ref()
+        .filter(|pool| pool["column_count"].as_u64().unwrap() as usize == generic_rank)
+        .cloned();
+    let exceptional_target = exceptional_targets.first().copied().unwrap_or(0);
+    let mut pair_trials = 0usize;
+    let mut pair_rank_tests = 0usize;
+    let mut best_pair = None;
+    let mut stable_pair_basis = None;
+    for partner in 0..P {
+        if partner == exceptional_target {
+            continue;
+        }
+        pair_trials += 1;
+        let (basis, tests) =
+            maximum_common_independent_columns(rows, exceptional_target, partner, &observed_union);
+        pair_rank_tests += tests;
+        let rank_drops = (0..P)
+            .filter_map(|target| {
+                let rank = restricted_specialized_rank(rows, target, &basis);
+                (rank < generic_rank).then_some(json!({"target":target,"rank":rank}))
+            })
+            .collect::<Vec<_>>();
+        let replace_best = best_pair.as_ref().is_none_or(|best: &serde_json::Value| {
+            rank_drops.len() < best["rank_drops"].as_array().unwrap().len()
+        });
+        if replace_best {
+            best_pair = Some(json!({
+                "partner_target":partner,
+                "common_independent_columns":basis.len(),
+                "basis":basis.clone(),
+                "rank_drops":rank_drops.clone()
+            }));
+        }
+        if basis.len() == generic_rank && rank_drops.is_empty() {
+            stable_pair_basis = Some(json!({
+                "partner_target":partner,
+                "columns":basis,
+                "column_count":generic_rank,
+                "verified_targets":P
+            }));
+            break;
+        }
+    }
+    let mut greedy_pool = observed_union.iter().cloned().collect::<BTreeSet<_>>();
+    let mut removal_order = observed_union.clone();
+    removal_order.sort_by_key(|column| dominant_signature.contains(column));
+    for column in removal_order {
+        if greedy_pool.len() == generic_rank {
+            break;
+        }
+        let mut trial = greedy_pool.clone();
+        trial.remove(&column);
+        let mut works = true;
+        for target in 0..P {
+            rank_tests += 1;
+            if restricted_specialized_rank(rows, target, &trial) != generic_rank {
+                works = false;
+                break;
+            }
+        }
+        if works {
+            greedy_pool = trial;
+        }
+    }
+    for target in 0..P {
+        assert_eq!(
+            restricted_specialized_rank(rows, target, &greedy_pool),
+            generic_rank
+        );
+    }
+    let greedy_pool_size = greedy_pool.len();
+    json!({
+        "numeric_pivot_signatures":signatures.len(),
+        "largest_signature_class":largest_signature_class,
+        "observed_signature_union_columns":observed_union.len(),
+        "all_residual_columns":all_columns.len(),
+        "column_subsets_tested":candidates_tested,
+        "restricted_rank_tests":rank_tests,
+        "stable_observed_pivot_signature":stable_observed_signature,
+        "subset_search_cap":search_cap,
+        "exhaustive_through_pool_size":exhaustive_through_size,
+        "stable_square_minor":stable_square_minor,
+        "two_specialization_matroid_intersection_sweep":{
+            "exceptional_target":exceptional_target,
+            "ground_set":"union of the two observed numeric pivot signatures",
+            "required_rank":generic_rank,
+            "partner_targets_tested":pair_trials,
+            "rank_tests":pair_rank_tests,
+            "best_pair":best_pair,
+            "stable_square_basis":stable_pair_basis
+        },
+        "minimum_universal_column_pool":minimum_pool,
+        "inclusion_minimal_universal_column_pool":{
+            "columns":greedy_pool,
+            "column_count":greedy_pool_size,
+            "rank":generic_rank,
+            "overhead_columns":greedy_pool_size - generic_rank,
+            "verified_targets":P,
+            "removal_priority":"non-dominant-signature columns first"
+        },
+        "claim_boundary":"subset minimality is only within the union of numeric RREF pivot signatures and targets are exhaustively checked only over F_127; this is not an asymptotic theorem"
+    })
+}
+
 fn main() {
     let macaulay_degree = std::env::var("PRIME_SYMBOLIC_MACAULAY_DEGREE")
         .ok()
@@ -507,6 +1036,12 @@ fn main() {
         .flat_map(|(_, row)| row.values())
         .map(|coefficient| coefficient.0.len())
         .sum::<usize>();
+    let circuit = coefficient_circuit(&symbolic_pivots);
+    let circuit_payload_words = circuit["compact_payload_words"].as_u64().unwrap();
+    let pivot_selection = stable_pivot_columns(&symbolic_rows, generic_symbolic_rank);
+    let stable_square_basis_found = !pivot_selection
+        ["two_specialization_matroid_intersection_sweep"]["stable_square_basis"]
+        .is_null();
     let branch_rows = branch_polynomials
         .iter()
         .map(|(monomial, polynomial)| {
@@ -538,14 +1073,19 @@ fn main() {
                 "fraction_free_polynomial_products":polynomial_products,
                 "pivots":branch_rows
             },
+            "coefficient_circuit":circuit,
+            "pivot_selection":pivot_selection,
             "fully_charged_gate":{
                 "toy_B":2,
                 "toy_B2_setup_and_storage_budget":4,
                 "symbolic_storage_fits_toy_B2":stored_field_coefficients <= 4,
+                "circuit_payload_fits_toy_B2":circuit_payload_words <= 4,
+                "field_wide_stable_square_basis_found":stable_square_basis_found,
                 "asymptotic_branch_degree_bound_proved":false,
+                "asymptotic_circuit_size_bound_proved":false,
                 "admissible_r13_algorithm_found":false
             },
-            "claim_boundary":"one bounded Macaulay slice; later F4 steps, symbolic circuit compression, specialization, fallback, relation collection, linear algebra, and descent remain unproved"
+            "claim_boundary":"one bounded Macaulay slice; the circuit is a value-level Horner encoding and the deterministic pair-basis sweep does not enumerate every stable minor; later F4, fallback, relation collection, linear algebra, and descent remain unproved"
         }))
         .unwrap()
     );
@@ -596,5 +1136,40 @@ mod tests {
         let (constant, symbolic, _) = macaulay_rows(6);
         assert_eq!(constant.len(), 4_510);
         assert_eq!(symbolic.len(), 55);
+    }
+
+    #[test]
+    fn horner_circuit_matches_expanded_polynomials() {
+        let polynomials = [Uni::new(vec![3, 0, 5]), Uni::new(vec![3, 0, 5])];
+        let mut arena = CircuitArena::default();
+        let roots = polynomials
+            .iter()
+            .map(|polynomial| arena.encode_horner(polynomial))
+            .collect::<Vec<_>>();
+        assert_eq!(roots[0], roots[1]);
+        for target in 0..P {
+            let values = arena.evaluate(target);
+            assert_eq!(values[roots[0]], polynomials[0].eval(target));
+        }
+    }
+
+    #[test]
+    fn matroid_intersection_finds_degree_four_pair_basis() {
+        let (constant_rows, mut symbolic_rows, _) = macaulay_rows(4);
+        let constant_pivots = numeric_rref(constant_rows);
+        for row in &mut symbolic_rows {
+            reduce_by_constants(row, &constant_pivots);
+            primitive(row);
+        }
+        let ground = symbolic_rows
+            .iter()
+            .flat_map(|row| row.keys().cloned())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>();
+        let (basis, _) = maximum_common_independent_columns(&symbolic_rows, 0, 1, &ground);
+        assert_eq!(basis.len(), 1);
+        assert_eq!(restricted_specialized_rank(&symbolic_rows, 0, &basis), 1);
+        assert_eq!(restricted_specialized_rank(&symbolic_rows, 1, &basis), 1);
     }
 }

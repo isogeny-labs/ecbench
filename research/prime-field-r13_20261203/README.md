@@ -58,6 +58,9 @@ The exhaustive parameter-line census is in
 The exact target-symbolic pivot measurements are in
 [SYMBOLIC_PIVOT_RESULTS.md](SYMBOLIC_PIVOT_RESULTS.md) and
 [SYMBOLIC_PIVOT_SUMMARY.json](SYMBOLIC_PIVOT_SUMMARY.json).
+The coefficient-circuit and stable-pivot follow-up is in
+[SYMBOLIC_CIRCUIT_RESULTS.md](SYMBOLIC_CIRCUIT_RESULTS.md) and
+[SYMBOLIC_CIRCUIT_SUMMARY.json](SYMBOLIC_CIRCUIT_SUMMARY.json).
 
 ## Checks
 

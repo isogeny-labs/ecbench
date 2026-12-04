@@ -181,6 +181,18 @@ field operations against the toy `B=2` target. RREF template payloads are 8,
 [QUERY_DRIVEN_RESULTS.md](QUERY_DRIVEN_RESULTS.md). These are degree-slice
 measurements at fixed `B`, not a factor-base scaling law.
 
+The matched `B=3` control uses the same curve and the repository's deterministic
+three-point planted fixture. Its setup shift templates use 0, 4, and 4 field
+coefficients at degrees 4, 5, and 6, fitting `B²=9`. Output RREF templates use
+9, 18, and 30 coefficients, while query work costs 24, 122, and 593 field
+operations against `B=3`.
+
+Matching the factor-base multiplier excess `D-B` gives the informative scaling
+comparison. From `(B,D)=(2,4)` to `(3,5)`, query work grows `29→122` (4.21×)
+while B grows 1.5×. From `(2,5)` to `(3,6)`, work grows `129→593` (4.60×).
+See [QUERY_SCALING_RESULTS.md](QUERY_SCALING_RESULTS.md). This two-size control
+rejects the tested linear-work recurrence, but is not an asymptotic lower bound.
+
 ## Audited lead ledger
 
 | Lead | Fully charged outcome |

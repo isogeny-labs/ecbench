@@ -38,6 +38,12 @@ cargo run --locked --release --bin prime-target-branch-census
 # Exact target-symbolic Macaulay pivots (degree 5 by default; accepts 4..=6).
 PRIME_SYMBOLIC_MACAULAY_DEGREE=6 \
   cargo run --locked --release --bin prime-symbolic-pivot-probe
+
+# Query-only three-point scaling control.
+PRIME_SYMBOLIC_QUERY_ONLY=1 \
+PRIME_SYMBOLIC_FACTOR_BASE_SIZE=3 \
+PRIME_SYMBOLIC_MACAULAY_DEGREE=6 \
+  cargo run --locked --bin prime-symbolic-pivot-probe
 ```
 
 The programs remove private witnesses before every solver call and independently
@@ -67,6 +73,9 @@ The generic-chart determinant and exceptional-target gate is in
 The query-driven reduction and shift-template benchmark is in
 [QUERY_DRIVEN_RESULTS.md](QUERY_DRIVEN_RESULTS.md) and
 [QUERY_DRIVEN_SUMMARY.json](QUERY_DRIVEN_SUMMARY.json).
+The matched two-point/three-point scaling control is in
+[QUERY_SCALING_RESULTS.md](QUERY_SCALING_RESULTS.md) and
+[QUERY_SCALING_SUMMARY.json](QUERY_SCALING_SUMMARY.json).
 
 ## Checks
 

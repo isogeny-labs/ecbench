@@ -24,7 +24,42 @@ was identical: 11 systems, 10 native results, 10 branches, one candidate, and
 one group lift. Nevertheless, all seven coefficient-free full traces and all
 seven root traces were distinct.
 
-This rejects naive replay of one specialized F4 trace. It does not rule out a
-symbolic comprehensive Gröbner basis over a target parameter. Such a
-construction must retain the observed specialization branches and prove its
-setup, storage, and total specialization cost remain within `r^(1/3+o(1))`.
+## Direct cross-target remake
+
+The 2026-12-04 follow-up invokes the pinned native F4 remake primitive directly:
+record the useful-row trace on each target, replay every source trace against
+every target system, and reject a prefix as soon as its expected leading
+monomials diverge. Self-replays are the positive controls.
+
+| factor-base points | weak compositions | distinct affine target-x systems | compatible self prefixes | compatible off-diagonal prefixes | exact prefix cover |
+|---:|---:|---:|---:|---:|---:|
+| 2 | 7 | 7 | 7 | 6 | 4 |
+| 3 | 28 | 21 | 21 | 0 | 21 |
+
+“Compatible” does not mean trace-only. The remake consumes the recorded useful
+rows and then runs ordinary F4 on pending pairs. Every compatible two-point
+replay needed another 5 or 6 F4 steps (70 total); every compatible three-point
+self-replay needed another 18 to 35 steps (median 30, 586 total). Thus zero
+replays in either family completed from the recorded trace alone.
+
+For the three-point family, all 420 off-diagonal prefixes mismatched and the
+minimum exact cover was one useful-row prefix per observed target. The full
+matrix took substantial native elimination work: rejected replays had median
+`6,965,232,983` counted Fp multiplications. This counter is descriptive, not a
+speedup ratio: 20 of the 21 fresh three-point solver calls reached their native
+wall deadline, whereas the isolated remake calls were allowed to finish their
+fallback work.
+
+Reproduce the expanded family with:
+
+```sh
+PRIME_F4_FACTOR_BASE_SIZE=3 \
+  cargo run --locked --release --bin prime-f4-template-bench
+```
+
+This rejects a literal specialized-trace library and, on the three-point sample,
+a small library of reusable useful-row prefixes. It does not rule out a symbolic
+comprehensive Gröbner basis over a target parameter. Such a construction must
+retain the observed specialization branches and prove that template count,
+setup, storage, specialization, fallback, and total replay work fit
+`r^(1/3+o(1))`.

@@ -96,10 +96,18 @@ one specialization changed the largest matrix. A specialized target trace
 cannot simply be replayed across relation targets. See
 [F4_TEMPLATE_RESULTS.md](F4_TEMPLATE_RESULTS.md).
 
+Direct native remake tests sharpen this result. With two factor-base points,
+six off-diagonal useful-row prefixes remained compatible and four prefixes
+covered the seven-target sample, but every replay still required ordinary F4
+fallback steps. With three factor-base points, 28 weak compositions produced 21
+distinct affine target-x systems: all 21 self-prefix controls passed, all 420
+off-diagonal prefixes mismatched, and the exact cover required 21 prefixes.
+Zero replay in either family completed from its recorded trace alone.
+
 This does not disprove a symbolic comprehensive Gröbner basis over the target
 coordinate. Such a construction must encode genuine specialization branches
-and prove both its size and total specialization cost fit `r^(1/3+o(1))`. No
-such result was found.
+and prove its template count, size, fallback, and total specialization cost fit
+`r^(1/3+o(1))`. No such result was found.
 
 ## Audited lead ledger
 

@@ -24,6 +24,10 @@ cargo run --locked --release --bin prime-six-summand-bench
 
 # Target-specialization stability of affine-chain F4 traces.
 cargo run --locked --release --bin prime-f4-template-bench
+
+# Expanded 28-composition, three-point cross-replay family.
+PRIME_F4_FACTOR_BASE_SIZE=3 \
+  cargo run --locked --release --bin prime-f4-template-bench
 ```
 
 The programs remove private witnesses before every solver call and independently
@@ -32,7 +36,9 @@ implementation discriminators only; they are not asymptotic evidence.
 
 See [AUDIT.md](AUDIT.md), [SIX_SUMMAND_RESULTS.md](SIX_SUMMAND_RESULTS.md), and
 [F4_TEMPLATE_RESULTS.md](F4_TEMPLATE_RESULTS.md) for the derivations, frozen
-counters, limitations, and conclusions.
+counters, limitations, and conclusions. The compact cross-replay counters are
+also available as
+[F4_CROSS_REPLAY_SUMMARY.json](F4_CROSS_REPLAY_SUMMARY.json).
 
 ## Checks
 

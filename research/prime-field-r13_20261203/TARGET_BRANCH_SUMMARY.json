@@ -1,0 +1,33 @@
+{
+  "schema": "prime-target-parameter-f4-branch-summary-v1",
+  "run_date": "2026-12-04",
+  "curve": {"field_modulus": 127, "a": 33, "b": 77},
+  "factor_base_x": [18, 72],
+  "summands": 6,
+  "system_reconstruction_matches_pinned_solver": true,
+  "target_parameters": 127,
+  "distinct_trace_classes": 89,
+  "class_size_histogram": [
+    {"class_size": 1, "classes": 80},
+    {"class_size": 2, "classes": 7},
+    {"class_size": 4, "classes": 1},
+    {"class_size": 29, "classes": 1}
+  ],
+  "largest_class_size": 29,
+  "largest_class_fraction": 0.2283464566929134,
+  "B2_numeric_schedule_budget": 4,
+  "classes_fit_B2_numeric_schedule_budget": false,
+  "all_runs": {
+    "timed_out": 0,
+    "pairs_above_degree_bound": 0,
+    "degree_reached": 6
+  },
+  "field_multiplications": {
+    "minimum": 4222062,
+    "median": 46959774,
+    "maximum": 68689423,
+    "total": 5981432441
+  },
+  "conclusion": "a literal numeric useful-row schedule library fails the toy B^2 gate; symbolic coefficient and pivot-branch representations remain open",
+  "claim_boundary": "exhaustive over one toy parameter field, not an asymptotic class-count bound"
+}

@@ -166,6 +166,21 @@ not reduce its coefficient circuit or prove the monomial determinant pattern
 asymptotically. The 769-word degree-6 coefficient payload, later F4 work, and
 the fully charged ECDLP costs remain the active barriers.
 
+A query-driven alternative precomputes the target-independent RREF, evaluates
+the six distinct target-coefficient polynomials once, and reduces only the
+target rows needed for a nonzero query. Shift normalization exposes real reuse:
+shared coefficient evaluation costs 14 field operations at every tested degree,
+and the reachable constant pivots compress to 1, 1, and 11 shift templates with
+3, 3, and 38 field coefficients. The reduced query rows use 1, 1, and 6
+templates; their RREFs use 1, 2, and 8.
+
+The online and fill-in costs still fail the gate. Even optimistically sharing
+one reduction per shift template, maximum query work is 29, 129, and 1,044
+field operations against the toy `B=2` target. RREF template payloads are 8,
+19, and 103 field elements against `B²=4`. See
+[QUERY_DRIVEN_RESULTS.md](QUERY_DRIVEN_RESULTS.md). These are degree-slice
+measurements at fixed `B`, not a factor-base scaling law.
+
 ## Audited lead ledger
 
 | Lead | Fully charged outcome |

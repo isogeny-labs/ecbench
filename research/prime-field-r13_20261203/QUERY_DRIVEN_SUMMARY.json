@@ -1,0 +1,59 @@
+{
+  "schema": "prime-query-driven-chart-summary-v1",
+  "field": 127,
+  "toy_B": 2,
+  "toy_B2_setup_and_storage_budget": 4,
+  "slices": [
+    {
+      "degree": 4,
+      "target_rows": 1,
+      "constant_rref_field_elements": 1094,
+      "reachable_pivot_rows": 1,
+      "reachable_pivot_field_elements": 3,
+      "reachable_shift_templates": 1,
+      "reachable_template_field_elements": 3,
+      "shared_evaluation_operations": 14,
+      "shift_shared_reduction_operations": 6,
+      "maximum_numeric_rref_operations": 9,
+      "maximum_shift_shared_query_operations": 29,
+      "maximum_peak_numeric_field_elements": 9,
+      "maximum_rref_templates": 1,
+      "maximum_rref_template_field_elements": 8
+    },
+    {
+      "degree": 5,
+      "target_rows": 10,
+      "constant_rref_field_elements": 5398,
+      "reachable_pivot_rows": 10,
+      "reachable_pivot_field_elements": 30,
+      "reachable_shift_templates": 1,
+      "reachable_template_field_elements": 3,
+      "shared_evaluation_operations": 14,
+      "shift_shared_reduction_operations": 6,
+      "maximum_numeric_rref_operations": 109,
+      "maximum_shift_shared_query_operations": 129,
+      "maximum_peak_numeric_field_elements": 90,
+      "maximum_rref_templates": 2,
+      "maximum_rref_template_field_elements": 19
+    },
+    {
+      "degree": 6,
+      "target_rows": 55,
+      "constant_rref_field_elements": 27981,
+      "reachable_pivot_rows": 65,
+      "reachable_pivot_field_elements": 205,
+      "reachable_shift_templates": 11,
+      "reachable_template_field_elements": 38,
+      "shared_evaluation_operations": 14,
+      "shift_shared_reduction_operations": 116,
+      "maximum_numeric_rref_operations": 914,
+      "maximum_shift_shared_query_operations": 1044,
+      "maximum_peak_numeric_field_elements": 505,
+      "maximum_rref_templates": 8,
+      "maximum_rref_template_field_elements": 103
+    }
+  ],
+  "all_nonzero_target_ranks_and_pivot_signatures_match": true,
+  "admissible_r13_algorithm_found": false,
+  "claim_boundary": "fixed-B bounded degree slices with optimistic shift sharing; later F4 and factor-base scaling remain unproved"
+}

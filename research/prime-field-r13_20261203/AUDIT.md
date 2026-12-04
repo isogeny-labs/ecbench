@@ -83,6 +83,16 @@ Pair-table reuse alone therefore fails. After at most `B^2` setup and memory,
 all `B` queries must take only `B^2` additional work, or `B` amortized work per
 query. This requires coordinate-specific compression of target dependence.
 
+An explicit dense target-image eliminant also fails this gate. Six signed
+summands have `binomial(2B+5,6)=Theta(B^6)` unordered multisets. Under the usual
+generic occupancy model their affine target x-image has `Theta(B^6)=Theta(r)`
+values at `B=r^(1/6)`, so its dense vanishing polynomial needs `Theta(r)`
+coefficients. Exact 23-bit toy enumeration from `B=2` through `B=12` measured
+degrees 24 through 148,222 against `B^2` budgets 4 through 144; see
+[TARGET_IMAGE_RESULTS.md](TARGET_IMAGE_RESULTS.md). This rejects the dense
+polynomial representation, not compressed or query-driven symbolic
+elimination.
+
 Recent 3SUM-indexing improvements do not instantiate this contract: their
 improved tradeoff applies in a superlinear-space range, whereas the pair-set
 memory budget here is linear in the pair-set size.

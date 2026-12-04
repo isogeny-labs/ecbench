@@ -16,6 +16,7 @@ _(none pinned — set one with `/goal <text>`)_
 
 ## Active items (top = next)
 
+- [x] Target-symbolic eliminant-degree feasibility gate (Codex, started 2026-12-04, branch codex/target-symbolic-pivot-gate, PR #12)
 - [x] Target-parametric six-summand elimination feasibility gate (Codex, started 2026-12-04, branch codex/target-parametric-elimination, PR #11)
 - [x] Prime-field r^(1/3) ECDLP audit and reproducible Rust gates (Codex, started 2026-12-03, branch codex/prime-field-r13-audit, PR #10)
 - [x] Standardize the repository CI check contract (Codex, started 2026-11-17, branch codex/standard-ci-check, PR #8)

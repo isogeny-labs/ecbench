@@ -208,6 +208,28 @@ use `16..206` field elements and exceed `B^2`, only two non-nested bases are
 measured, and later F4 work is absent. See
 [TARGET_ROW_TRACE_RESULTS.md](TARGET_ROW_TRACE_RESULTS.md).
 
+The structured follow-up tests five ways to turn that bounded recurrence into a
+solver. Exact interaction caching helps only at `B=2,D=6`, where eight repeated
+eliminations reduce work `597->469` but require 447 field elements plus 4,590
+monomial words. Provenance tags can remove numeric keys only; the optimistic
+value storage remains `8/19/103` at `B=2` and `9/18/30` at `B=3`.
+
+Generic low-rank updates fail decisively: `M(t)-M(1)` has full row rank for all
+125 nonreference targets in all six cells. The `B=3` fixed pivot chart has
+smaller ranks `0,1,10`, but its degree-6 rank-10 factorization already costs at
+least 1,100 field elements and 550 applications and does not reconstruct the
+full off-chart RREF. Scalar Krylov recurrences have degrees at most 4, yet are
+target-specific in every nontrivial cell and cost up to 42,750 operations just
+to generate the diagnostic sequences.
+
+The valid displacement test is multivariate and cross-degree, not a flattened
+Toeplitz test. At `B=3,D=5->6`, all ambient corrections lie in one four-element
+shift-template family, but their joint rank is 9 and measured work is 45,
+exceeding `B=3`. This is the strongest surviving bounded structural lead. It
+needs a general correction-generator recurrence and a proof that complete query
+application, not only template storage, is `O(B^(1+o(1)))`. See
+[STRUCTURED_QUERY_RESULTS.md](STRUCTURED_QUERY_RESULTS.md).
+
 ## Audited lead ledger
 
 | Lead | Fully charged outcome |
@@ -215,6 +237,11 @@ measured, and later F4 work is absent. See
 | Semaev small-coordinate base | Conditional on the missing bounded PDP solver. |
 | Direct/balanced summation polynomials | Toy degree observations do not establish asymptotic cost. |
 | Random factor bases / Gröbner systems | Published prime-field variants remain worse than rho. |
+| Exact interaction-template cache | Saves 128 operations only at `B=2,D=6`; excessive cache memory and no exponent change. |
+| Full-space Woodbury / Schur updates | Rejected: every nonreference update has full row rank in all six cells. |
+| Shared scalar Krylov recurrence | Target-specific and reconstruction is unproved and far over the work budget. |
+| Provenance-directed normalization | Exact for initial rows but at most a factor-two key-storage reduction. |
+| Multivariate module displacement | One-template `B=3` correction family is a bounded theorem/algorithm lead; rank and work still miss the gate. |
 | Affine cosets and large primes | Constants and probabilities; no established exponent change. |
 | Secant monodromy + Chebotarev | Can prove relation probabilities, not perform PDP or linear algebra. |
 | Same-field genus-2 transfer | Isogeny Labs classifies deployed prime-field rows as boundary. |

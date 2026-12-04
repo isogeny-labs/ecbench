@@ -121,10 +121,21 @@ schedules: 80 singleton classes and no class covering more than 29 parameters.
 This rejects a literal numeric schedule library under the toy `B²=4` budget;
 see [TARGET_BRANCH_RESULTS.md](TARGET_BRANCH_RESULTS.md).
 
-This does not disprove a symbolic comprehensive Gröbner basis over the target
-coordinate. Such a construction must encode genuine specialization branches
-and prove its template count, size, fallback, and total specialization cost fit
-`r^(1/3+o(1))`. No such result was found.
+An exact symbolic follow-up keeps the last target coordinate as `t` and first
+reduces degree-4 through degree-6 Macaulay slices by all target-independent
+rows. The surviving target-dependent ranks are 1, 10, and 55; fraction-free
+elimination keeps maximum coefficient degrees at 2, 3, and 4. This is much more
+compact than storing 89 complete numeric schedules. However, the explicit
+pivot rows store 19, 207, and 1,313 field coefficients, already beyond the toy
+`B²=4` budget. The only candidate branch root is `t=0`, and direct
+specialization at all 127 field elements shows no rank drop, so it is removable
+by an alternative pivot choice. See [SYMBOLIC_PIVOT_RESULTS.md](SYMBOLIC_PIVOT_RESULTS.md).
+
+This bounded result makes symbolic coefficient circuits and branch-free pivot
+selection the next implementation optimization. It does not prove their
+asymptotic size, nor does it cover later F4 steps, specialization fallback,
+relation collection, linear algebra, or descent. A qualifying construction
+must prove all of those costs fit `r^(1/3+o(1))`. No such result was found.
 
 ## Audited lead ledger
 

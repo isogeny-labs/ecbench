@@ -34,6 +34,10 @@ cargo run --locked --release --bin prime-target-image-gate
 
 # Exhaustive toy-field target-parameter F4 schedule census.
 cargo run --locked --release --bin prime-target-branch-census
+
+# Exact target-symbolic Macaulay pivots (degree 5 by default; accepts 4..=6).
+PRIME_SYMBOLIC_MACAULAY_DEGREE=6 \
+  cargo run --locked --release --bin prime-symbolic-pivot-probe
 ```
 
 The programs remove private witnesses before every solver call and independently
@@ -51,6 +55,9 @@ The target-image derivation and counters are in
 The exhaustive parameter-line census is in
 [TARGET_BRANCH_RESULTS.md](TARGET_BRANCH_RESULTS.md) and
 [TARGET_BRANCH_SUMMARY.json](TARGET_BRANCH_SUMMARY.json).
+The exact target-symbolic pivot measurements are in
+[SYMBOLIC_PIVOT_RESULTS.md](SYMBOLIC_PIVOT_RESULTS.md) and
+[SYMBOLIC_PIVOT_SUMMARY.json](SYMBOLIC_PIVOT_SUMMARY.json).
 
 ## Checks
 

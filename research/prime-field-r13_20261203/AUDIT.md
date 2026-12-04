@@ -131,11 +131,27 @@ pivot rows store 19, 207, and 1,313 field coefficients, already beyond the toy
 specialization at all 127 field elements shows no rank drop, so it is removable
 by an alternative pivot choice. See [SYMBOLIC_PIVOT_RESULTS.md](SYMBOLIC_PIVOT_RESULTS.md).
 
-This bounded result makes symbolic coefficient circuits and branch-free pivot
-selection the next implementation optimization. It does not prove their
-asymptotic size, nor does it cover later F4 steps, specialization fallback,
-relation collection, linear algebra, or descent. A qualifying construction
-must prove all of those costs fit `r^(1/3+o(1))`. No such result was found.
+Hash-consing equal coefficient polynomials is effective: the unique expanded
+payloads at degrees 4, 5, and 6 contain 17, 53, and 139 field coefficients.
+A directly evaluable shared Horner DAG is less compact after charging operation
+edges and coefficient-occurrence roots: 35, 194, and 769 words versus explicit
+payloads of 19, 207, and 1,313. Even the optimistic circuit accounting misses
+the toy `B²=4` budget.
+
+Pivot compression also remains conditional. Each slice has two numeric pivot
+signatures, one covering 126 target values and one covering the exceptional
+value. Exact two-specialization matroid intersection finds a full common basis
+for every exceptional/generic target pair. Yet sweeping all 126 pairs finds no
+returned square basis that remains full rank at every field value; the best
+bases each fail at one third specialization. Inclusion-minimal universal column
+pools have 2, 19, and 95 columns for ranks 1, 10, and 55. See
+[SYMBOLIC_CIRCUIT_RESULTS.md](SYMBOLIC_CIRCUIT_RESULTS.md).
+
+This bounded result supports value deduplication as a constant-factor
+optimization, not a branch-free or asymptotic compression theorem. It does not
+cover later F4 steps, specialization fallback, relation collection, linear
+algebra, or descent. A qualifying construction must prove all of those costs
+fit `r^(1/3+o(1))`. No such result was found.
 
 ## Audited lead ledger
 

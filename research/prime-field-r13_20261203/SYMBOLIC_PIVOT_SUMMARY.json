@@ -1,0 +1,58 @@
+{
+  "schema": "prime-symbolic-target-pivot-summary-v1",
+  "field": 127,
+  "curve": {
+    "a": 33,
+    "b": 77
+  },
+  "summands": 6,
+  "factor_base_x": [18, 72],
+  "toy_B2_setup_and_storage_budget": 4,
+  "slices": [
+    {
+      "degree": 4,
+      "columns_materialized": 591,
+      "target_independent_rows": 334,
+      "target_independent_rank": 334,
+      "target_dependent_rows": 1,
+      "generic_target_dependent_rank": 1,
+      "maximum_parameter_degree": 2,
+      "stored_field_coefficients": 19,
+      "fraction_free_polynomial_products": 0,
+      "removed_content_polynomials": 0,
+      "candidate_branch_roots": [0],
+      "actual_rank_drops": []
+    },
+    {
+      "degree": 5,
+      "columns_materialized": 2221,
+      "target_independent_rows": 1360,
+      "target_independent_rank": 1350,
+      "target_dependent_rows": 10,
+      "generic_target_dependent_rank": 10,
+      "maximum_parameter_degree": 3,
+      "stored_field_coefficients": 207,
+      "fraction_free_polynomial_products": 24,
+      "removed_content_polynomials": 0,
+      "candidate_branch_roots": [0],
+      "actual_rank_drops": []
+    },
+    {
+      "degree": 6,
+      "columns_materialized": 6776,
+      "target_independent_rows": 4510,
+      "target_independent_rank": 4415,
+      "target_dependent_rows": 55,
+      "generic_target_dependent_rank": 55,
+      "maximum_parameter_degree": 4,
+      "stored_field_coefficients": 1313,
+      "fraction_free_polynomial_products": 606,
+      "removed_content_polynomials": 5,
+      "candidate_branch_roots": [0],
+      "actual_rank_drops": []
+    }
+  ],
+  "next_optimization": "shared symbolic coefficient circuits with branch-free pivot selection",
+  "admissible_r13_algorithm_found": false,
+  "claim_boundary": "bounded Macaulay slices only; later F4 steps and all fully charged ECDLP costs remain unproved"
+}

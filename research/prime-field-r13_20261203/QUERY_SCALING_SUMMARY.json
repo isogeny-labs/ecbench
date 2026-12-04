@@ -1,0 +1,22 @@
+{
+  "schema": "prime-query-driven-B2-B3-scaling-v1",
+  "field": 127,
+  "curve": {"a": 33, "b": 77},
+  "cells": [
+    {"B":2,"degree":4,"target_rank":1,"setup_template_words":3,"rref_template_words":8,"peak_numeric_words":9,"query_operations":29},
+    {"B":2,"degree":5,"target_rank":10,"setup_template_words":3,"rref_template_words":19,"peak_numeric_words":90,"query_operations":129},
+    {"B":2,"degree":6,"target_rank":55,"setup_template_words":38,"rref_template_words":103,"peak_numeric_words":505,"query_operations":1044},
+    {"B":3,"degree":4,"target_rank":1,"setup_template_words":0,"rref_template_words":9,"peak_numeric_words":9,"query_operations":24},
+    {"B":3,"degree":5,"target_rank":10,"setup_template_words":4,"rref_template_words":18,"peak_numeric_words":90,"query_operations":122},
+    {"B":3,"degree":6,"target_rank":55,"setup_template_words":4,"rref_template_words":30,"peak_numeric_words":498,"query_operations":593}
+  ],
+  "matched_excess_degree": [
+    {"D_minus_B":2,"B2_degree":4,"B3_degree":5,"query_operation_ratio":4.206896551724138,"rref_storage_ratio":2.25},
+    {"D_minus_B":3,"B2_degree":5,"B3_degree":6,"query_operation_ratio":4.596899224806202,"rref_storage_ratio":1.5789473684210527}
+  ],
+  "B_ratio": 1.5,
+  "B2_ratio": 2.25,
+  "all_nonzero_target_ranks_and_pivot_signatures_match": true,
+  "admissible_r13_algorithm_found": false,
+  "claim_boundary": "two non-nested deterministic planted factor bases on one toy curve; bounded query-only slices, not asymptotic scaling"
+}

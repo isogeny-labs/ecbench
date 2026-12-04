@@ -336,7 +336,28 @@ fn s3(variables: [Option<usize>; 3]) -> Vec<(Monomial, Uni)> {
     merged.into_iter().collect()
 }
 
-fn system() -> Vec<Vec<(Monomial, Uni)>> {
+fn factor_base_codes(factor_base_size: usize) -> &'static [u64] {
+    match factor_base_size {
+        2 => &[18, 72],
+        3 => &[43, 71, 74],
+        _ => panic!("factor-base size must be 2 or 3"),
+    }
+}
+
+fn vanishing_polynomial(roots: &[u64]) -> Vec<u64> {
+    let mut coefficients = vec![1u64];
+    for root in roots {
+        let mut next = vec![0; coefficients.len() + 1];
+        for (degree, coefficient) in coefficients.iter().enumerate() {
+            next[degree] = (next[degree] + P - coefficient * root % P) % P;
+            next[degree + 1] = (next[degree + 1] + coefficient) % P;
+        }
+        coefficients = next;
+    }
+    coefficients
+}
+
+fn system(factor_base_size: usize) -> Vec<Vec<(Monomial, Uni)>> {
     let mut polynomials = vec![s3([Some(0), Some(1), Some(M)])];
     for auxiliary in 1..M - 2 {
         polynomials.push(s3([
@@ -346,14 +367,12 @@ fn system() -> Vec<Vec<(Monomial, Uni)>> {
         ]));
     }
     polynomials.push(s3([Some(2 * M - 3), Some(M - 1), None]));
-    let codes = [18u64, 72u64];
+    let factor_base_polynomial = vanishing_polynomial(factor_base_codes(factor_base_size));
     for leaf in 0..M {
         let mut polynomial = Vec::new();
-        let constant = codes[0] * codes[1] % P;
-        let linear = (P - (codes[0] + codes[1]) % P) % P;
-        for (power, coefficient) in [(0, constant), (1, linear), (2, 1)] {
+        for (power, coefficient) in factor_base_polynomial.iter().copied().enumerate() {
             let mut monomial = vec![0; N_VARS];
-            monomial[leaf] = power;
+            monomial[leaf] = power as u32;
             polynomial.push((monomial, Uni::constant(coefficient)));
         }
         polynomials.push(polynomial);
@@ -361,11 +380,14 @@ fn system() -> Vec<Vec<(Monomial, Uni)>> {
     polynomials
 }
 
-fn macaulay_rows(macaulay_degree: usize) -> (Vec<NumericRow>, Vec<SymbolicRow>, usize) {
+fn macaulay_rows(
+    macaulay_degree: usize,
+    factor_base_size: usize,
+) -> (Vec<NumericRow>, Vec<SymbolicRow>, usize) {
     let mut constant_rows = Vec::new();
     let mut symbolic_rows = Vec::new();
     let mut columns = BTreeSet::new();
-    for polynomial in system() {
+    for polynomial in system(factor_base_size) {
         let degree = polynomial
             .iter()
             .map(|(monomial, _)| monomial.iter().map(|value| *value as usize).sum::<usize>())
@@ -1443,16 +1465,25 @@ fn generic_chart_branch_polynomial(rows: &[SymbolicRow]) -> serde_json::Value {
 }
 
 fn main() {
+    let factor_base_size = std::env::var("PRIME_SYMBOLIC_FACTOR_BASE_SIZE")
+        .ok()
+        .map(|value| value.parse::<usize>().expect("factor-base size"))
+        .unwrap_or(2);
+    assert!((2..=3).contains(&factor_base_size));
     let macaulay_degree = std::env::var("PRIME_SYMBOLIC_MACAULAY_DEGREE")
         .ok()
         .map(|value| value.parse::<usize>().expect("Macaulay degree"))
         .unwrap_or(5);
     assert!((4..=6).contains(&macaulay_degree));
-    let (constant_rows, mut symbolic_rows, columns) = macaulay_rows(macaulay_degree);
-    let expected_rows = match macaulay_degree {
-        4 => (334, 1),
-        5 => (1_360, 10),
-        6 => (4_510, 55),
+    let (constant_rows, mut symbolic_rows, columns) =
+        macaulay_rows(macaulay_degree, factor_base_size);
+    let expected_rows = match (factor_base_size, macaulay_degree) {
+        (2, 4) => (334, 1),
+        (2, 5) => (1_360, 10),
+        (2, 6) => (4_510, 55),
+        (3, 4) => (64, 1),
+        (3, 5) => (370, 10),
+        (3, 6) => (1_540, 55),
         _ => unreachable!(),
     };
     assert_eq!((constant_rows.len(), symbolic_rows.len()), expected_rows);
@@ -1460,6 +1491,40 @@ fn main() {
     let constant_input_nonzeros = constant_rows.iter().map(BTreeMap::len).sum::<usize>();
     let raw_symbolic_rows = symbolic_rows.clone();
     let (constant_pivots, constant_setup_stats) = numeric_rref_with_stats(constant_rows);
+    if std::env::var("PRIME_SYMBOLIC_QUERY_ONLY").as_deref() == Ok("1") {
+        let query_driven = query_driven_benchmark(
+            &raw_symbolic_rows,
+            &constant_pivots,
+            &constant_setup_stats,
+            constant_input_rows,
+            constant_input_nonzeros,
+            expected_rows.1,
+        );
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "schema":"prime-query-driven-scaling-probe-v1",
+                "field":P,
+                "factor_base_size":factor_base_size,
+                "factor_base_x":factor_base_codes(factor_base_size),
+                "macaulay_degree":macaulay_degree,
+                "matrix":{
+                    "columns_materialized":columns,
+                    "target_independent_rows":expected_rows.0,
+                    "target_independent_rank":constant_pivots.len(),
+                    "target_dependent_rows":expected_rows.1
+                },
+                "query_driven":query_driven,
+                "budget":{
+                    "setup_and_storage_words":factor_base_size * factor_base_size,
+                    "amortized_field_operations_per_query":factor_base_size
+                },
+                "claim_boundary":"fixed small factor bases and bounded Macaulay degrees; later F4 and asymptotic scaling remain unproved"
+            }))
+            .unwrap()
+        );
+        return;
+    }
     let mut removed_contents = Vec::new();
     for row in &mut symbolic_rows {
         reduce_by_constants(row, &constant_pivots);
@@ -1565,9 +1630,11 @@ fn main() {
         "{}",
         serde_json::to_string_pretty(&json!({
             "schema":"prime-symbolic-target-pivot-probe-v1",
-            "scope":format!("degree-{macaulay_degree} Macaulay slice of the two-point six-summand affine-chain system over F_127[t]"),
+            "scope":format!("degree-{macaulay_degree} Macaulay slice of the B={factor_base_size} six-summand affine-chain system over F_127[t]"),
             "matrix":{
                 "degree":macaulay_degree,
+                "factor_base_size":factor_base_size,
+                "factor_base_x":factor_base_codes(factor_base_size),
                 "columns_materialized":columns,
                 "target_independent_rows":expected_rows.0,
                 "target_dependent_rows":expected_rows.1,
@@ -1589,19 +1656,19 @@ fn main() {
             "generic_chart":generic_chart,
             "query_driven":query_driven,
             "fully_charged_gate":{
-                "toy_B":2,
-                "toy_B2_setup_and_storage_budget":4,
-                "symbolic_storage_fits_toy_B2":stored_field_coefficients <= 4,
-                "circuit_payload_fits_toy_B2":circuit_payload_words <= 4,
-                "generic_chart_branch_test_fits_toy_B2":generic_chart_branch_words <= 4,
+                "toy_B":factor_base_size,
+                "toy_B2_setup_and_storage_budget":factor_base_size * factor_base_size,
+                "symbolic_storage_fits_toy_B2":stored_field_coefficients <= factor_base_size * factor_base_size,
+                "circuit_payload_fits_toy_B2":circuit_payload_words <= (factor_base_size * factor_base_size) as u64,
+                "generic_chart_branch_test_fits_toy_B2":generic_chart_branch_words <= (factor_base_size * factor_base_size) as u64,
                 "generic_chart_only_rejects_zero":generic_chart_only_rejects_zero,
-                "query_driven_setup_storage_fits_toy_B2":query_setup_words <= 4,
-                "query_driven_reachable_setup_storage_fits_toy_B2":query_reachable_setup_words <= 4,
-                "query_driven_shift_template_setup_fits_toy_B2":query_shift_template_setup_words <= 4,
-                "query_driven_peak_query_storage_fits_toy_B2":query_peak_words <= 4,
-                "query_driven_rref_template_storage_fits_toy_B2":query_rref_template_words <= 4,
-                "query_driven_per_target_operations_fit_toy_B":query_maximum_operations <= 2,
-                "query_driven_shift_shared_operations_fit_toy_B":query_shift_shared_maximum_operations <= 2,
+                "query_driven_setup_storage_fits_toy_B2":query_setup_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_reachable_setup_storage_fits_toy_B2":query_reachable_setup_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_shift_template_setup_fits_toy_B2":query_shift_template_setup_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_peak_query_storage_fits_toy_B2":query_peak_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_rref_template_storage_fits_toy_B2":query_rref_template_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_per_target_operations_fit_toy_B":query_maximum_operations <= factor_base_size as u64,
+                "query_driven_shift_shared_operations_fit_toy_B":query_shift_shared_maximum_operations <= factor_base_size as u64,
                 "field_wide_stable_square_basis_found":stable_square_basis_found,
                 "asymptotic_branch_degree_bound_proved":false,
                 "asymptotic_circuit_size_bound_proved":false,
@@ -1628,7 +1695,7 @@ mod tests {
 
     #[test]
     fn symbolic_system_has_only_one_target_dependent_equation() {
-        let polynomials = system();
+        let polynomials = system(2);
         assert_eq!(polynomials.len(), 11);
         assert_eq!(
             polynomials
@@ -1641,23 +1708,34 @@ mod tests {
 
     #[test]
     fn degree_five_row_counts_match_combinatorics() {
-        let (constant, symbolic, _) = macaulay_rows(5);
+        let (constant, symbolic, _) = macaulay_rows(5, 2);
         assert_eq!(constant.len(), 1_360);
         assert_eq!(symbolic.len(), 10);
     }
 
     #[test]
     fn degree_four_is_the_single_symbolic_row_control() {
-        let (constant, symbolic, _) = macaulay_rows(4);
+        let (constant, symbolic, _) = macaulay_rows(4, 2);
         assert_eq!(constant.len(), 334);
         assert_eq!(symbolic.len(), 1);
     }
 
     #[test]
     fn degree_six_row_counts_match_combinatorics() {
-        let (constant, symbolic, _) = macaulay_rows(6);
+        let (constant, symbolic, _) = macaulay_rows(6, 2);
         assert_eq!(constant.len(), 4_510);
         assert_eq!(symbolic.len(), 55);
+    }
+
+    #[test]
+    fn three_point_row_counts_and_vanishing_polynomial_match() {
+        let (constant, symbolic, _) = macaulay_rows(6, 3);
+        assert_eq!(constant.len(), 1_540);
+        assert_eq!(symbolic.len(), 55);
+        let polynomial = Uni::new(vanishing_polynomial(factor_base_codes(3)));
+        for root in factor_base_codes(3) {
+            assert_eq!(polynomial.eval(*root), 0);
+        }
     }
 
     #[test]
@@ -1677,7 +1755,7 @@ mod tests {
 
     #[test]
     fn matroid_intersection_finds_degree_four_pair_basis() {
-        let (constant_rows, mut symbolic_rows, _) = macaulay_rows(4);
+        let (constant_rows, mut symbolic_rows, _) = macaulay_rows(4, 2);
         let constant_pivots = numeric_rref(constant_rows);
         for row in &mut symbolic_rows {
             reduce_by_constants(row, &constant_pivots);

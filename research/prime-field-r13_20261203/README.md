@@ -31,6 +31,9 @@ PRIME_F4_FACTOR_BASE_SIZE=3 \
 
 # Exact dense target-image eliminant degree gate.
 cargo run --locked --release --bin prime-target-image-gate
+
+# Exhaustive toy-field target-parameter F4 schedule census.
+cargo run --locked --release --bin prime-target-branch-census
 ```
 
 The programs remove private witnesses before every solver call and independently
@@ -45,6 +48,9 @@ also available as
 The target-image derivation and counters are in
 [TARGET_IMAGE_RESULTS.md](TARGET_IMAGE_RESULTS.md) and
 [TARGET_IMAGE_SUMMARY.json](TARGET_IMAGE_SUMMARY.json).
+The exhaustive parameter-line census is in
+[TARGET_BRANCH_RESULTS.md](TARGET_BRANCH_RESULTS.md) and
+[TARGET_BRANCH_SUMMARY.json](TARGET_BRANCH_SUMMARY.json).
 
 ## Checks
 

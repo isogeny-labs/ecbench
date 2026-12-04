@@ -114,6 +114,13 @@ distinct affine target-x systems: all 21 self-prefix controls passed, all 420
 off-diagonal prefixes mismatched, and the exact cover required 21 prefixes.
 Zero replay in either family completed from its recorded trace alone.
 
+An exhaustive parameter-line census independently reconstructed the public
+two-point system and ran root F4 for every `t in F_127`. All 127 runs reached
+degree 6 without timeout or pairs above the bound, yet produced 89 useful-row
+schedules: 80 singleton classes and no class covering more than 29 parameters.
+This rejects a literal numeric schedule library under the toy `B²=4` budget;
+see [TARGET_BRANCH_RESULTS.md](TARGET_BRANCH_RESULTS.md).
+
 This does not disprove a symbolic comprehensive Gröbner basis over the target
 coordinate. Such a construction must encode genuine specialization branches
 and prove its template count, size, fallback, and total specialization cost fit

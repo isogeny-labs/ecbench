@@ -18,6 +18,15 @@ type NumericRow = BTreeMap<Monomial, u64>;
 type SymbolicRow = BTreeMap<Monomial, Uni>;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct InteractionTemplate {
+    row: Vec<(Monomial, u64)>,
+    pivot: Vec<(Monomial, u64)>,
+    row_offset: Monomial,
+    pivot_offset: Monomial,
+    factor: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct Uni(Vec<u64>);
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -426,6 +435,10 @@ struct NumericStats {
     normalization_multiplications: usize,
     elimination_multiplications: usize,
     normalization_templates: BTreeSet<Vec<(Monomial, u64)>>,
+    interaction_templates: BTreeSet<InteractionTemplate>,
+    interaction_cache_hits: usize,
+    interaction_cache_field_elements: usize,
+    interaction_cache_monomial_words: usize,
     row_eliminations: usize,
     peak_row_nonzeros: usize,
     peak_matrix_nonzeros: usize,
@@ -440,6 +453,11 @@ impl NumericStats {
         self.elimination_multiplications += other.elimination_multiplications;
         self.normalization_templates
             .extend(other.normalization_templates.iter().cloned());
+        self.interaction_templates
+            .extend(other.interaction_templates.iter().cloned());
+        self.interaction_cache_hits += other.interaction_cache_hits;
+        self.interaction_cache_field_elements += other.interaction_cache_field_elements;
+        self.interaction_cache_monomial_words += other.interaction_cache_monomial_words;
         self.row_eliminations += other.row_eliminations;
         self.peak_row_nonzeros = self.peak_row_nonzeros.max(other.peak_row_nonzeros);
         self.peak_matrix_nonzeros = self.peak_matrix_nonzeros.max(other.peak_matrix_nonzeros);
@@ -457,6 +475,10 @@ impl NumericStats {
             "normalization_multiplications":self.normalization_multiplications,
             "elimination_multiplications":self.elimination_multiplications,
             "normalization_shift_templates":self.normalization_templates.len(),
+            "interaction_templates":self.interaction_templates.len(),
+            "interaction_cache_hits":self.interaction_cache_hits,
+            "interaction_cache_field_elements":self.interaction_cache_field_elements,
+            "interaction_cache_monomial_words":self.interaction_cache_monomial_words,
             "total_field_operations":self.total_field_operations(),
             "row_eliminations":self.row_eliminations,
             "peak_row_nonzeros":self.peak_row_nonzeros,
@@ -497,6 +519,26 @@ fn row_shift(row: &NumericRow) -> Monomial {
     minimum
 }
 
+fn componentwise_min(left: &Monomial, right: &Monomial) -> Monomial {
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| (*left).min(*right))
+        .collect()
+}
+
+fn subtract_monomials(left: &Monomial, right: &Monomial) -> Monomial {
+    left.iter()
+        .zip(right)
+        .map(|(left, right)| left - right)
+        .collect()
+}
+
+fn relative_row(row: &NumericRow, anchor: &Monomial) -> Vec<(Monomial, u64)> {
+    row.iter()
+        .map(|(monomial, coefficient)| (subtract_monomials(monomial, anchor), *coefficient))
+        .collect()
+}
+
 fn shifted_template(template: &[(Monomial, u64)], shift: &Monomial) -> NumericRow {
     template
         .iter()
@@ -513,20 +555,66 @@ fn shifted_template(template: &[(Monomial, u64)], shift: &Monomial) -> NumericRo
         .collect()
 }
 
+fn subtract_numeric_multiple_with_cache(
+    row: &mut NumericRow,
+    pivot: &NumericRow,
+    factor: u64,
+    stats: &mut NumericStats,
+    cache: Option<&mut BTreeMap<InteractionTemplate, Vec<(Monomial, u64)>>>,
+) {
+    let destination_shift = row_shift(row);
+    let pivot_shift = row_shift(pivot);
+    let anchor = componentwise_min(&destination_shift, &pivot_shift);
+    let key = InteractionTemplate {
+        row: shift_normalized_row(row),
+        pivot: shift_normalized_row(pivot),
+        row_offset: subtract_monomials(&destination_shift, &anchor),
+        pivot_offset: subtract_monomials(&pivot_shift, &anchor),
+        factor,
+    };
+    stats.interaction_templates.insert(key.clone());
+    if let Some(cache) = cache {
+        if let Some(output) = cache.get(&key) {
+            stats.row_eliminations += 1;
+            stats.interaction_cache_hits += 1;
+            *row = shifted_template(output, &anchor);
+            stats.peak_row_nonzeros = stats.peak_row_nonzeros.max(row.len());
+            return;
+        }
+        subtract_numeric_multiple(row, pivot, factor, stats);
+        let output = relative_row(row, &anchor);
+        stats.interaction_cache_field_elements +=
+            key.row.len() + key.pivot.len() + 1 + output.len();
+        stats.interaction_cache_monomial_words +=
+            N_VARS * (key.row.len() + key.pivot.len() + output.len() + 2);
+        cache.insert(key, output);
+    } else {
+        subtract_numeric_multiple(row, pivot, factor, stats);
+    }
+}
+
 fn numeric_rref_internal(
     rows: Vec<NumericRow>,
     share_normalization: bool,
+    share_interaction: bool,
 ) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
     let mut pivots = BTreeMap::<Monomial, NumericRow>::new();
     let mut stats = NumericStats::default();
     let mut normalization_cache = BTreeMap::<Vec<(Monomial, u64)>, Vec<(Monomial, u64)>>::new();
+    let mut interaction_cache = BTreeMap::<InteractionTemplate, Vec<(Monomial, u64)>>::new();
     let mut pivot_nonzeros = 0usize;
     for mut row in rows {
         stats.peak_row_nonzeros = stats.peak_row_nonzeros.max(row.len());
         stats.peak_matrix_nonzeros = stats.peak_matrix_nonzeros.max(pivot_nonzeros + row.len());
         for (pivot_monomial, pivot) in &pivots {
             if let Some(factor) = row.get(pivot_monomial).copied() {
-                subtract_numeric_multiple(&mut row, pivot, factor, &mut stats);
+                subtract_numeric_multiple_with_cache(
+                    &mut row,
+                    pivot,
+                    factor,
+                    &mut stats,
+                    share_interaction.then_some(&mut interaction_cache),
+                );
                 stats.peak_matrix_nonzeros =
                     stats.peak_matrix_nonzeros.max(pivot_nonzeros + row.len());
             }
@@ -563,7 +651,13 @@ fn numeric_rref_internal(
         for pivot in pivots.values_mut() {
             if let Some(factor) = pivot.get(&leading).copied() {
                 let old_nonzeros = pivot.len();
-                subtract_numeric_multiple(pivot, &row, factor, &mut stats);
+                subtract_numeric_multiple_with_cache(
+                    pivot,
+                    &row,
+                    factor,
+                    &mut stats,
+                    share_interaction.then_some(&mut interaction_cache),
+                );
                 pivot_nonzeros = pivot_nonzeros + pivot.len() - old_nonzeros;
                 stats.peak_matrix_nonzeros =
                     stats.peak_matrix_nonzeros.max(pivot_nonzeros + row.len());
@@ -579,13 +673,19 @@ fn numeric_rref_internal(
 fn numeric_rref_with_stats(
     rows: Vec<NumericRow>,
 ) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
-    numeric_rref_internal(rows, false)
+    numeric_rref_internal(rows, false, false)
 }
 
 fn numeric_rref_with_shared_normalization(
     rows: Vec<NumericRow>,
 ) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
-    numeric_rref_internal(rows, true)
+    numeric_rref_internal(rows, true, false)
+}
+
+fn numeric_rref_with_shared_templates(
+    rows: Vec<NumericRow>,
+) -> (BTreeMap<Monomial, NumericRow>, NumericStats) {
+    numeric_rref_internal(rows, true, true)
 }
 
 fn numeric_rref(rows: Vec<NumericRow>) -> BTreeMap<Monomial, NumericRow> {
@@ -827,6 +927,123 @@ fn distribution(values: &[usize]) -> serde_json::Value {
     })
 }
 
+fn numeric_row_difference(left: &NumericRow, right: &NumericRow) -> NumericRow {
+    let mut difference = left.clone();
+    for (monomial, coefficient) in right {
+        let current = difference.get(monomial).copied().unwrap_or(0);
+        let next = (current + P - coefficient) % P;
+        if next == 0 {
+            difference.remove(monomial);
+        } else {
+            difference.insert(monomial.clone(), next);
+        }
+    }
+    difference
+}
+
+fn restrict_numeric_rows(rows: &[NumericRow], columns: &BTreeSet<Monomial>) -> Vec<NumericRow> {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .filter(|(monomial, _)| columns.contains(*monomial))
+                .map(|(monomial, coefficient)| (monomial.clone(), *coefficient))
+                .collect()
+        })
+        .collect()
+}
+
+fn chart_matrix(rows: &[NumericRow], columns: &[Monomial]) -> Vec<Vec<u64>> {
+    rows.iter()
+        .map(|row| {
+            columns
+                .iter()
+                .map(|column| row.get(column).copied().unwrap_or(0))
+                .collect()
+        })
+        .collect()
+}
+
+fn scalar_krylov_sequence(matrix: &[Vec<u64>], length: usize) -> (Vec<u64>, usize) {
+    let dimension = matrix.len();
+    assert!(matrix.iter().all(|row| row.len() == dimension));
+    let left = (1..=dimension)
+        .map(|index| index as u64 % P)
+        .collect::<Vec<_>>();
+    let mut vector = vec![1; dimension];
+    let mut sequence = Vec::with_capacity(length);
+    let mut operations = 0usize;
+    for step in 0..length {
+        let mut scalar = 0u64;
+        for (coefficient, value) in left.iter().zip(&vector) {
+            scalar = (scalar + coefficient * value) % P;
+            operations += 2;
+        }
+        sequence.push(scalar);
+        if step + 1 == length {
+            break;
+        }
+        let mut next = vec![0; dimension];
+        for (row_index, row) in matrix.iter().enumerate() {
+            for (coefficient, value) in row.iter().zip(&vector) {
+                if *coefficient != 0 {
+                    next[row_index] = (next[row_index] + coefficient * value) % P;
+                    operations += 2;
+                }
+            }
+        }
+        vector = next;
+    }
+    (sequence, operations)
+}
+
+fn berlekamp_massey(sequence: &[u64]) -> Vec<u64> {
+    let mut current = vec![1u64];
+    let mut previous = vec![1u64];
+    let mut length = 0usize;
+    let mut shift = 1usize;
+    let mut previous_discrepancy = 1u64;
+    for index in 0..sequence.len() {
+        let mut discrepancy = sequence[index];
+        for offset in 1..=length {
+            discrepancy = (discrepancy + current[offset] * sequence[index - offset]) % P;
+        }
+        if discrepancy == 0 {
+            shift += 1;
+            continue;
+        }
+        let scale = discrepancy * inv_mod(previous_discrepancy) % P;
+        let old = current.clone();
+        if current.len() < previous.len() + shift {
+            current.resize(previous.len() + shift, 0);
+        }
+        for (offset, coefficient) in previous.iter().enumerate() {
+            let position = offset + shift;
+            current[position] = (current[position] + P - scale * coefficient % P) % P;
+        }
+        if 2 * length <= index {
+            length = index + 1 - length;
+            previous = old;
+            previous_discrepancy = discrepancy;
+            shift = 1;
+        } else {
+            shift += 1;
+        }
+    }
+    current.resize(length + 1, 0);
+    current
+}
+
+fn recurrence_holds(sequence: &[u64], recurrence: &[u64], start: usize) -> bool {
+    let degree = recurrence.len() - 1;
+    (start.max(degree)..sequence.len()).all(|index| {
+        let mut value = sequence[index];
+        for offset in 1..=degree {
+            value = (value + recurrence[offset] * sequence[index - offset]) % P;
+        }
+        value == 0
+    })
+}
+
 fn shift_normalized_row(row: &NumericRow) -> Vec<(Monomial, u64)> {
     let minimum = row_shift(row);
     row.iter()
@@ -882,9 +1099,19 @@ fn query_driven_benchmark(
     let mut template_normalization_operations = Vec::new();
     let mut normalization_shift_templates = Vec::new();
     let mut normalization_cache_field_elements = Vec::new();
+    let mut provenance_keyless_cache_field_elements = Vec::new();
     let mut total_operations = Vec::new();
     let mut shift_shared_total_operations = Vec::new();
     let mut template_shared_total_operations = Vec::new();
+    let mut fully_cached_total_operations = Vec::new();
+    let mut interaction_cache_hits = Vec::new();
+    let mut interaction_cache_templates = Vec::new();
+    let mut interaction_cache_field_elements = Vec::new();
+    let mut interaction_cache_monomial_words = Vec::new();
+    let mut reference_update_ranks = Vec::new();
+    let mut reference_chart_update_ranks = Vec::new();
+    let mut krylov_degrees = Vec::new();
+    let mut krylov_operations = Vec::new();
     let mut peak_query_words = Vec::new();
     let mut touched_pivot_rows = Vec::new();
     let mut reduced_shift_templates = Vec::new();
@@ -893,6 +1120,9 @@ fn query_driven_benchmark(
     let mut rref_template_field_elements = Vec::new();
     let mut reachable_pivots = BTreeSet::<Monomial>::new();
     let mut signatures = BTreeSet::<Vec<Monomial>>::new();
+    let mut reference_rows = None::<Vec<NumericRow>>;
+    let mut reference_chart_columns = None::<BTreeSet<Monomial>>;
+    let mut krylov_recurrences = BTreeSet::<Vec<u64>>::new();
     for target in 1..P {
         let mut rows = Vec::with_capacity(raw_symbolic_rows.len());
         let mut evaluation_stats = NumericStats::default();
@@ -931,10 +1161,46 @@ fn query_driven_benchmark(
             .collect::<BTreeSet<_>>();
         reduced_shift_templates.push(reduced_templates.len());
         reduced_template_field_elements.push(reduced_templates.iter().map(Vec::len).sum::<usize>());
+        if target == 1 {
+            reference_rows = Some(rows.clone());
+        }
+        let differences = rows
+            .iter()
+            .zip(reference_rows.as_ref().unwrap())
+            .map(|(row, reference)| numeric_row_difference(row, reference))
+            .collect::<Vec<_>>();
+        reference_update_ranks.push(numeric_rref(differences.clone()).len());
         let (pivots, rref_stats) = numeric_rref_with_stats(rows.clone());
-        let (shared_pivots, shared_rref_stats) = numeric_rref_with_shared_normalization(rows);
+        let (shared_pivots, shared_rref_stats) =
+            numeric_rref_with_shared_normalization(rows.clone());
+        let (fully_cached_pivots, fully_cached_rref_stats) =
+            numeric_rref_with_shared_templates(rows.clone());
         assert_eq!(shared_pivots, pivots);
+        assert_eq!(fully_cached_pivots, pivots);
         assert_eq!(pivots.len(), expected_rank);
+        if target == 1 {
+            reference_chart_columns = Some(pivots.keys().cloned().collect());
+        }
+        let chart_columns = reference_chart_columns.as_ref().unwrap();
+        reference_chart_update_ranks
+            .push(numeric_rref(restrict_numeric_rows(&differences, chart_columns)).len());
+        let ordered_chart_columns = chart_columns.iter().cloned().collect::<Vec<_>>();
+        let chart = chart_matrix(&rows, &ordered_chart_columns);
+        assert_eq!(
+            numeric_rref(restrict_numeric_rows(&rows, chart_columns)).len(),
+            expected_rank
+        );
+        let (krylov_sequence, krylov_operation_count) =
+            scalar_krylov_sequence(&chart, 3 * expected_rank);
+        let recurrence = berlekamp_massey(&krylov_sequence[..2 * expected_rank]);
+        assert!(recurrence_holds(
+            &krylov_sequence,
+            &recurrence,
+            2 * expected_rank
+        ));
+        krylov_degrees.push(recurrence.len() - 1);
+        krylov_operations.push(krylov_operation_count);
+        krylov_recurrences.insert(recurrence);
         assert_eq!(
             rref_stats.field_additions,
             rref_stats.elimination_multiplications
@@ -959,6 +1225,18 @@ fn query_driven_benchmark(
         assert_eq!(
             shared_rref_stats.total_field_operations(),
             interaction_operations + shared_normalization_operations
+        );
+        assert_eq!(
+            fully_cached_rref_stats.normalization_templates,
+            rref_stats.normalization_templates
+        );
+        assert_eq!(
+            fully_cached_rref_stats.row_eliminations,
+            rref_stats.row_eliminations
+        );
+        assert!(
+            fully_cached_rref_stats.total_field_operations()
+                <= shared_rref_stats.total_field_operations()
         );
         let rref_templates = pivots
             .values()
@@ -985,6 +1263,19 @@ fn query_driven_benchmark(
                 .map(Vec::len)
                 .sum::<usize>(),
         );
+        provenance_keyless_cache_field_elements.push(
+            rref_stats
+                .normalization_templates
+                .iter()
+                .map(Vec::len)
+                .sum::<usize>(),
+        );
+        interaction_cache_hits.push(fully_cached_rref_stats.interaction_cache_hits);
+        interaction_cache_templates.push(fully_cached_rref_stats.interaction_templates.len());
+        interaction_cache_field_elements
+            .push(fully_cached_rref_stats.interaction_cache_field_elements);
+        interaction_cache_monomial_words
+            .push(fully_cached_rref_stats.interaction_cache_monomial_words);
         total_operations.push(
             evaluation_stats.total_field_operations()
                 + reduction_stats.total_field_operations()
@@ -1000,6 +1291,11 @@ fn query_driven_benchmark(
                 + shared_reduction_operations
                 + interaction_operations
                 + shared_normalization_operations,
+        );
+        fully_cached_total_operations.push(
+            evaluation_stats.total_field_operations()
+                + shared_reduction_operations
+                + fully_cached_rref_stats.total_field_operations(),
         );
         peak_query_words.push(
             initial_nonzeros
@@ -1069,9 +1365,22 @@ fn query_driven_benchmark(
             "template_normalization_operations":distribution(&template_normalization_operations),
             "normalization_shift_templates":distribution(&normalization_shift_templates),
             "normalization_cache_field_elements":distribution(&normalization_cache_field_elements),
+            "optimistic_provenance_keyless_cache_field_elements":distribution(&provenance_keyless_cache_field_elements),
             "total_field_operations":distribution(&total_operations),
             "shift_shared_total_field_operations":distribution(&shift_shared_total_operations),
             "template_shared_total_field_operations":distribution(&template_shared_total_operations),
+            "fully_cached_total_field_operations":distribution(&fully_cached_total_operations),
+            "interaction_cache_hits":distribution(&interaction_cache_hits),
+            "interaction_cache_templates":distribution(&interaction_cache_templates),
+            "interaction_cache_field_elements":distribution(&interaction_cache_field_elements),
+            "interaction_cache_monomial_words":distribution(&interaction_cache_monomial_words),
+            "reference_update_rank":distribution(&reference_update_ranks),
+            "reference_chart_update_rank":distribution(&reference_chart_update_ranks),
+            "full_rank_nonreference_reference_updates":reference_update_ranks.iter().skip(1).filter(|rank|**rank==expected_rank).count(),
+            "full_rank_nonreference_chart_updates":reference_chart_update_ranks.iter().skip(1).filter(|rank|**rank==expected_rank).count(),
+            "scalar_krylov_degree":distribution(&krylov_degrees),
+            "scalar_krylov_operations":distribution(&krylov_operations),
+            "distinct_scalar_krylov_recurrences":krylov_recurrences.len(),
             "targets_with_zero_rref_eliminations":query_rref_eliminations.iter().filter(|value|**value==0).count(),
             "peak_numeric_field_elements":distribution(&peak_query_words),
             "touched_constant_pivot_rows_per_raw_row":distribution(&touched_pivot_rows),
@@ -1082,6 +1391,113 @@ fn query_driven_benchmark(
         },
         "accounting":"one operation per field add, multiply, or inverse; monomial keys, allocation, comparisons, and integer control work excluded",
         "claim_boundary":"bounded Macaulay slices over F_127; counts do not prove asymptotic setup, memory, or per-query bounds"
+    })
+}
+
+fn shift_numeric_row_variable(row: &NumericRow, variable: usize) -> NumericRow {
+    row.iter()
+        .map(|(monomial, coefficient)| {
+            let mut shifted = monomial.clone();
+            shifted[variable] += 1;
+            (shifted, *coefficient)
+        })
+        .collect()
+}
+
+fn module_displacement_benchmark(
+    factor_base_size: usize,
+    parent_degree: usize,
+) -> serde_json::Value {
+    assert!((4..=5).contains(&parent_degree));
+    let child_degree = parent_degree + 1;
+    let (parent_constants, parent_symbolic, _) = macaulay_rows(parent_degree, factor_base_size);
+    let (child_constants, child_symbolic, _) = macaulay_rows(child_degree, factor_base_size);
+    let parent_pivots = numeric_rref(parent_constants);
+    let child_pivots = numeric_rref(child_constants);
+    let parent_multipliers = exact_degree_monomials(N_VARS, parent_degree - 4);
+    let child_multipliers = exact_degree_monomials(N_VARS, child_degree - 4);
+    assert_eq!(parent_symbolic.len(), parent_multipliers.len());
+    assert_eq!(child_symbolic.len(), child_multipliers.len());
+    let child_indices = child_multipliers
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(index, monomial)| (monomial, index))
+        .collect::<BTreeMap<_, _>>();
+    let mut joint_ranks = Vec::new();
+    let mut nonzero_paths = Vec::new();
+    let mut template_counts = Vec::new();
+    let mut template_field_elements = Vec::new();
+    let mut rref_operations = Vec::new();
+    let mut variable_ranks = vec![Vec::new(); N_VARS];
+    let mut signatures = BTreeSet::<Vec<Monomial>>::new();
+    for target in 1..P {
+        let raw_parent = specialized_rows(&parent_symbolic, target);
+        let raw_child = specialized_rows(&child_symbolic, target);
+        let mut reduced_parent = raw_parent.clone();
+        let mut reduced_child = raw_child.clone();
+        for row in &mut reduced_parent {
+            reduce_numeric_by_constants(row, &parent_pivots);
+        }
+        for row in &mut reduced_child {
+            reduce_numeric_by_constants(row, &child_pivots);
+        }
+        let mut joint = Vec::with_capacity(parent_multipliers.len() * N_VARS);
+        let mut per_variable = vec![Vec::new(); N_VARS];
+        for (parent_index, multiplier) in parent_multipliers.iter().enumerate() {
+            for variable in 0..N_VARS {
+                let mut child_multiplier = multiplier.clone();
+                child_multiplier[variable] += 1;
+                let child_index = child_indices[&child_multiplier];
+                assert_eq!(
+                    shift_numeric_row_variable(&raw_parent[parent_index], variable),
+                    raw_child[child_index]
+                );
+                let shifted_parent =
+                    shift_numeric_row_variable(&reduced_parent[parent_index], variable);
+                let displacement =
+                    numeric_row_difference(&reduced_child[child_index], &shifted_parent);
+                let mut quotient_control = displacement.clone();
+                reduce_numeric_by_constants(&mut quotient_control, &child_pivots);
+                assert!(quotient_control.is_empty());
+                per_variable[variable].push(displacement.clone());
+                joint.push(displacement);
+            }
+        }
+        nonzero_paths.push(joint.iter().filter(|row| !row.is_empty()).count());
+        let templates = joint
+            .iter()
+            .filter(|row| !row.is_empty())
+            .map(shift_normalized_row)
+            .collect::<BTreeSet<_>>();
+        template_counts.push(templates.len());
+        template_field_elements.push(templates.iter().map(Vec::len).sum::<usize>());
+        for (variable, rows) in per_variable.into_iter().enumerate() {
+            variable_ranks[variable].push(numeric_rref(rows).len());
+        }
+        let (pivots, stats) = numeric_rref_with_stats(joint);
+        joint_ranks.push(pivots.len());
+        rref_operations.push(stats.total_field_operations());
+        signatures.insert(pivots.keys().cloned().collect());
+    }
+    json!({
+        "parent_degree":parent_degree,
+        "child_degree":child_degree,
+        "parent_rows":parent_multipliers.len(),
+        "child_rows":child_multipliers.len(),
+        "paths_per_target":parent_multipliers.len() * N_VARS,
+        "joint_rank":distribution(&joint_ranks),
+        "variable_ranks":variable_ranks.iter().map(|ranks|distribution(ranks)).collect::<Vec<_>>(),
+        "nonzero_paths":distribution(&nonzero_paths),
+        "shift_templates":distribution(&template_counts),
+        "template_field_elements":distribution(&template_field_elements),
+        "rref_field_operations":distribution(&rref_operations),
+        "pivot_signatures":signatures.len(),
+        "raw_shift_identity_checked":true,
+        "quotient_zero_control_checked":true,
+        "fits_toy_rank_B":joint_ranks.iter().all(|rank|*rank<=factor_base_size),
+        "fits_toy_storage_B2":template_field_elements.iter().all(|words|*words<=factor_base_size*factor_base_size),
+        "claim_boundary":"cross-degree ambient correction ranks on bounded Macaulay slices; no general module-generator recurrence is proved"
     })
 }
 
@@ -1601,6 +2017,22 @@ fn main() {
         .map(|value| value.parse::<usize>().expect("Macaulay degree"))
         .unwrap_or(5);
     assert!((4..=6).contains(&macaulay_degree));
+    if std::env::var("PRIME_STRUCTURED_DISPLACEMENT_ONLY").as_deref() == Ok("1") {
+        assert!((4..=5).contains(&macaulay_degree));
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&json!({
+                "schema":"prime-multivariate-module-displacement-v1",
+                "field":P,
+                "factor_base_size":factor_base_size,
+                "factor_base_x":factor_base_codes(factor_base_size),
+                "displacement":module_displacement_benchmark(factor_base_size,macaulay_degree),
+                "admissible_r13_algorithm_found":false
+            }))
+            .unwrap()
+        );
+        return;
+    }
     let (constant_rows, mut symbolic_rows, columns) =
         macaulay_rows(macaulay_degree, factor_base_size);
     let expected_rows = match (factor_base_size, macaulay_degree) {
@@ -1741,12 +2173,20 @@ fn main() {
         ["template_shared_total_field_operations"]["maximum"]
         .as_u64()
         .unwrap();
+    let query_fully_cached_maximum_operations = query_driven["per_target"]
+        ["fully_cached_total_field_operations"]["maximum"]
+        .as_u64()
+        .unwrap();
     let query_rref_template_words = query_driven["per_target"]["rref_template_field_elements"]
         ["maximum"]
         .as_u64()
         .unwrap();
     let query_normalization_cache_words = query_driven["per_target"]
         ["normalization_cache_field_elements"]["maximum"]
+        .as_u64()
+        .unwrap();
+    let query_provenance_keyless_cache_words = query_driven["per_target"]
+        ["optimistic_provenance_keyless_cache_field_elements"]["maximum"]
         .as_u64()
         .unwrap();
     let stable_square_basis_found = !pivot_selection
@@ -1802,9 +2242,11 @@ fn main() {
                 "query_driven_peak_query_storage_fits_toy_B2":query_peak_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_rref_template_storage_fits_toy_B2":query_rref_template_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_normalization_cache_storage_fits_toy_B2":query_normalization_cache_words <= (factor_base_size * factor_base_size) as u64,
+                "query_driven_optimistic_provenance_cache_storage_fits_toy_B2":query_provenance_keyless_cache_words <= (factor_base_size * factor_base_size) as u64,
                 "query_driven_per_target_operations_fit_toy_B":query_maximum_operations <= factor_base_size as u64,
                 "query_driven_shift_shared_operations_fit_toy_B":query_shift_shared_maximum_operations <= factor_base_size as u64,
                 "query_driven_template_shared_operations_fit_toy_B":query_template_shared_maximum_operations <= factor_base_size as u64,
+                "query_driven_fully_cached_operations_fit_toy_B":query_fully_cached_maximum_operations <= factor_base_size as u64,
                 "field_wide_stable_square_basis_found":stable_square_basis_found,
                 "asymptotic_branch_degree_bound_proved":false,
                 "asymptotic_circuit_size_bound_proved":false,
@@ -1975,5 +2417,16 @@ mod tests {
             interaction_operations + normalization_operations
         );
         assert_eq!(stats.normalization_templates.len(), 2);
+    }
+
+    #[test]
+    fn berlekamp_massey_recovers_fibonacci_recurrence() {
+        let mut sequence = vec![1u64, 1];
+        for index in 2..20 {
+            sequence.push((sequence[index - 1] + sequence[index - 2]) % P);
+        }
+        let recurrence = berlekamp_massey(&sequence[..12]);
+        assert_eq!(recurrence, vec![1, P - 1, P - 1]);
+        assert!(recurrence_holds(&sequence, &recurrence, 12));
     }
 }

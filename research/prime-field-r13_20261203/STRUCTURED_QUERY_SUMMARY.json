@@ -1,0 +1,26 @@
+{
+  "schema": "prime-structured-query-sweep-v1",
+  "field": 127,
+  "curve": {"a": 33, "b": 77},
+  "query_cells": [
+    {"B":2,"degree":4,"rank":1,"full_update_rank":1,"full_rank_nonreference_updates":125,"chart_update_rank":1,"interaction_hits":0,"interaction_templates":0,"interaction_cache_field_elements":0,"interaction_cache_monomial_words":0,"normalization_cached_operations":29,"fully_cached_operations":29,"optimistic_provenance_words":8,"scalar_krylov_degree":1,"distinct_scalar_krylov_recurrences":126,"scalar_krylov_operations":10},
+    {"B":2,"degree":5,"rank":10,"full_update_rank":10,"full_rank_nonreference_updates":125,"chart_update_rank":10,"interaction_hits":0,"interaction_templates":1,"interaction_cache_field_elements":28,"interaction_cache_monomial_words":290,"normalization_cached_operations":57,"fully_cached_operations":57,"optimistic_provenance_words":19,"scalar_krylov_degree":2,"distinct_scalar_krylov_recurrences":126,"scalar_krylov_operations":1238},
+    {"B":2,"degree":6,"rank":55,"full_update_rank":55,"full_rank_nonreference_updates":125,"chart_update_rank":55,"interaction_hits":8,"interaction_templates":12,"interaction_cache_field_elements":447,"interaction_cache_monomial_words":4590,"normalization_cached_operations":597,"fully_cached_operations":469,"optimistic_provenance_words":103,"scalar_krylov_degree":4,"distinct_scalar_krylov_recurrences":126,"scalar_krylov_operations":42750},
+    {"B":3,"degree":4,"rank":1,"full_update_rank":1,"full_rank_nonreference_updates":125,"chart_update_rank":0,"interaction_hits":0,"interaction_templates":0,"interaction_cache_field_elements":0,"interaction_cache_monomial_words":0,"normalization_cached_operations":24,"fully_cached_operations":24,"optimistic_provenance_words":9,"scalar_krylov_degree":1,"distinct_scalar_krylov_recurrences":1,"scalar_krylov_operations":10},
+    {"B":3,"degree":5,"rank":10,"full_update_rank":10,"full_rank_nonreference_updates":125,"chart_update_rank":1,"interaction_hits":0,"interaction_templates":0,"interaction_cache_field_elements":0,"interaction_cache_monomial_words":0,"normalization_cached_operations":42,"fully_cached_operations":42,"optimistic_provenance_words":18,"scalar_krylov_degree":2,"distinct_scalar_krylov_recurrences":126,"scalar_krylov_operations":1180},
+    {"B":3,"degree":6,"rank":55,"full_update_rank":55,"full_rank_nonreference_updates":125,"chart_update_rank":10,"interaction_hits":0,"interaction_templates":1,"interaction_cache_field_elements":31,"interaction_cache_monomial_words":320,"normalization_cached_operations":73,"fully_cached_operations":73,"optimistic_provenance_words":30,"scalar_krylov_degree":3,"distinct_scalar_krylov_recurrences":126,"scalar_krylov_operations":36518}
+  ],
+  "displacement_cells": [
+    {"B":2,"parent_degree":4,"child_degree":5,"paths":10,"joint_rank":0,"nonzero_paths":0,"shift_templates":0,"template_field_elements":0,"rref_operations":0,"variable_ranks":[0,0,0,0,0,0,0,0,0,0]},
+    {"B":2,"parent_degree":5,"child_degree":6,"paths":100,"joint_rank":5,"nonzero_paths":5,"shift_templates":5,"template_field_elements":40,"rref_operations":45,"variable_ranks":[1,1,1,1,1,0,0,0,0,0]},
+    {"B":3,"parent_degree":4,"child_degree":5,"paths":10,"joint_rank":1,"nonzero_paths":1,"shift_templates":1,"template_field_elements":4,"rref_operations":5,"variable_ranks":[0,0,0,0,0,1,0,0,0,0]},
+    {"B":3,"parent_degree":5,"child_degree":6,"paths":100,"joint_rank":9,"nonzero_paths":9,"shift_templates":1,"template_field_elements":4,"rref_operations":45,"variable_ranks":[0,0,0,0,0,9,0,0,0,0]}
+  ],
+  "ordinary_normalization_and_fully_cached_rref_match_for_every_target": true,
+  "raw_shift_and_quotient_zero_displacement_controls_match": true,
+  "generic_full_space_woodbury_rejected": true,
+  "shared_scalar_krylov_solver_found": false,
+  "admissible_r13_algorithm_found": false,
+  "strongest_bounded_lead": "one-template multivariate module displacement at B=3, degree 5 to 6",
+  "claim_boundary": "two non-nested planted factor bases, one toy curve, bounded Macaulay slices, and scalar Krylov diagnostics without full inverse reconstruction"
+}

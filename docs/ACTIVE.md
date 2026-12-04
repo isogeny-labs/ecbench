@@ -16,6 +16,7 @@ _(none pinned — set one with `/goal <text>`)_
 
 ## Active items (top = next)
 
+- [x] Query-driven generic-chart evaluation benchmark (Codex, started 2026-12-04, branch codex/query-driven-chart-evaluation, PR #17)
 - [x] Generic-chart determinant and exceptional-target gate (Codex, started 2026-12-04, branch codex/generic-chart-branch-polynomial, PR #16)
 - [x] Symbolic coefficient-circuit compression and pivot selection (Codex, started 2026-12-04, branch codex/symbolic-circuit-compression, PR #15)
 - [x] Symbolic target-coefficient pivot-degree probe (Codex, started 2026-12-04, branch codex/symbolic-pivot-degree-probe, PR #14)

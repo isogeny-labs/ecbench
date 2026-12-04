@@ -64,6 +64,9 @@ The coefficient-circuit and stable-pivot follow-up is in
 The generic-chart determinant and exceptional-target gate is in
 [GENERIC_CHART_RESULTS.md](GENERIC_CHART_RESULTS.md) and
 [GENERIC_CHART_SUMMARY.json](GENERIC_CHART_SUMMARY.json).
+The query-driven reduction and shift-template benchmark is in
+[QUERY_DRIVEN_RESULTS.md](QUERY_DRIVEN_RESULTS.md) and
+[QUERY_DRIVEN_SUMMARY.json](QUERY_DRIVEN_SUMMARY.json).
 
 ## Checks
 

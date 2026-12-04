@@ -973,6 +973,153 @@ fn stable_pivot_columns(rows: &[SymbolicRow], generic_rank: usize) -> serde_json
     })
 }
 
+#[derive(Default)]
+struct DeterminantStats {
+    polynomial_products: usize,
+    exact_divisions: usize,
+    row_swaps: usize,
+    maximum_intermediate_degree: usize,
+}
+
+fn polynomial_determinant(mut matrix: Vec<Vec<Uni>>) -> (Uni, DeterminantStats) {
+    let size = matrix.len();
+    assert!(size > 0 && matrix.iter().all(|row| row.len() == size));
+    if size == 1 {
+        return (matrix[0][0].clone(), DeterminantStats::default());
+    }
+    let mut stats = DeterminantStats::default();
+    let mut previous = Uni::constant(1);
+    let mut sign = 1u64;
+    for pivot_index in 0..size - 1 {
+        let pivot_row = (pivot_index..size)
+            .find(|row| !matrix[*row][pivot_index].is_zero())
+            .expect("nonzero polynomial pivot");
+        if pivot_row != pivot_index {
+            matrix.swap(pivot_row, pivot_index);
+            stats.row_swaps += 1;
+            sign = P - sign;
+        }
+        let pivot = matrix[pivot_index][pivot_index].clone();
+        for row in pivot_index + 1..size {
+            for column in pivot_index + 1..size {
+                let left = matrix[row][column].mul(&pivot);
+                let right = matrix[row][pivot_index].mul(&matrix[pivot_index][column]);
+                stats.polynomial_products += 2;
+                let numerator = left.sub(&right);
+                stats.maximum_intermediate_degree = stats
+                    .maximum_intermediate_degree
+                    .max(numerator.degree().unwrap_or(0));
+                matrix[row][column] = if pivot_index == 0 {
+                    numerator
+                } else {
+                    stats.exact_divisions += 1;
+                    numerator.div_exact(&previous)
+                };
+                stats.maximum_intermediate_degree = stats
+                    .maximum_intermediate_degree
+                    .max(matrix[row][column].degree().unwrap_or(0));
+            }
+            matrix[row][pivot_index] = Uni::zero();
+        }
+        previous = pivot;
+    }
+    (matrix[size - 1][size - 1].scale(sign), stats)
+}
+
+fn numeric_determinant(mut matrix: Vec<Vec<u64>>) -> u64 {
+    let size = matrix.len();
+    assert!(size > 0 && matrix.iter().all(|row| row.len() == size));
+    let mut determinant = 1u64;
+    for pivot_index in 0..size {
+        let Some(pivot_row) = (pivot_index..size).find(|row| matrix[*row][pivot_index] != 0) else {
+            return 0;
+        };
+        if pivot_row != pivot_index {
+            matrix.swap(pivot_row, pivot_index);
+            determinant = (P - determinant) % P;
+        }
+        let pivot = matrix[pivot_index][pivot_index];
+        determinant = determinant * pivot % P;
+        let inverse = inv_mod(pivot);
+        for row in pivot_index + 1..size {
+            let factor = matrix[row][pivot_index] * inverse % P;
+            for column in pivot_index..size {
+                matrix[row][column] =
+                    (matrix[row][column] + P - factor * matrix[pivot_index][column] % P) % P;
+            }
+        }
+    }
+    determinant
+}
+
+fn generic_chart_branch_polynomial(rows: &[SymbolicRow]) -> serde_json::Value {
+    let columns = numeric_rref(specialized_rows(rows, 1))
+        .into_keys()
+        .collect::<Vec<_>>();
+    assert_eq!(columns.len(), rows.len());
+    let matrix = rows
+        .iter()
+        .map(|row| {
+            columns
+                .iter()
+                .map(|column| row.get(column).cloned().unwrap_or_else(Uni::zero))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let (determinant, stats) = polynomial_determinant(matrix.clone());
+    assert!(!determinant.is_zero());
+    let roots = (0..P)
+        .filter(|target| determinant.eval(*target) == 0)
+        .collect::<Vec<_>>();
+    let root_count = roots.len();
+    for target in 0..P {
+        let numeric = matrix
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|coefficient| coefficient.eval(target))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(determinant.eval(target), numeric_determinant(numeric));
+    }
+    let target_valuation = determinant
+        .0
+        .iter()
+        .position(|coefficient| *coefficient != 0)
+        .unwrap();
+    let residual = Uni::new(determinant.0[target_valuation..].to_vec()).monic();
+    let is_monomial = determinant
+        .0
+        .iter()
+        .filter(|coefficient| **coefficient != 0)
+        .count()
+        == 1;
+    json!({
+        "chart_source_target":1,
+        "matrix_size":rows.len(),
+        "determinant":determinant.json(),
+        "determinant_degree":determinant.degree().unwrap(),
+        "target_adic_valuation":target_valuation,
+        "is_target_monomial":is_monomial,
+        "compressed_monomial_words":is_monomial.then_some(2),
+        "residual_after_target_power":residual.json(),
+        "field_roots":roots,
+        "field_root_count":root_count,
+        "field_rejection_probability":root_count as f64 / P as f64,
+        "exception_test":"one target-is-zero comparison",
+        "horner_evaluation_multiplications":determinant.degree().unwrap(),
+        "fraction_free_stats":{
+            "polynomial_products":stats.polynomial_products,
+            "exact_divisions":stats.exact_divisions,
+            "row_swaps":stats.row_swaps,
+            "maximum_intermediate_degree":stats.maximum_intermediate_degree
+        },
+        "numeric_determinant_checked_at_all_targets":true,
+        "claim_boundary":"one toy chart over F_127; bounded determinant degree here is not an asymptotic branch-degree theorem"
+    })
+}
+
 fn main() {
     let macaulay_degree = std::env::var("PRIME_SYMBOLIC_MACAULAY_DEGREE")
         .ok()
@@ -1039,6 +1186,11 @@ fn main() {
     let circuit = coefficient_circuit(&symbolic_pivots);
     let circuit_payload_words = circuit["compact_payload_words"].as_u64().unwrap();
     let pivot_selection = stable_pivot_columns(&symbolic_rows, generic_symbolic_rank);
+    let generic_chart = generic_chart_branch_polynomial(&symbolic_rows);
+    let generic_chart_branch_words = generic_chart["compressed_monomial_words"]
+        .as_u64()
+        .unwrap_or(u64::MAX);
+    let generic_chart_only_rejects_zero = generic_chart["field_roots"] == json!([0]);
     let stable_square_basis_found = !pivot_selection
         ["two_specialization_matroid_intersection_sweep"]["stable_square_basis"]
         .is_null();
@@ -1075,11 +1227,14 @@ fn main() {
             },
             "coefficient_circuit":circuit,
             "pivot_selection":pivot_selection,
+            "generic_chart":generic_chart,
             "fully_charged_gate":{
                 "toy_B":2,
                 "toy_B2_setup_and_storage_budget":4,
                 "symbolic_storage_fits_toy_B2":stored_field_coefficients <= 4,
                 "circuit_payload_fits_toy_B2":circuit_payload_words <= 4,
+                "generic_chart_branch_test_fits_toy_B2":generic_chart_branch_words <= 4,
+                "generic_chart_only_rejects_zero":generic_chart_only_rejects_zero,
                 "field_wide_stable_square_basis_found":stable_square_basis_found,
                 "asymptotic_branch_degree_bound_proved":false,
                 "asymptotic_circuit_size_bound_proved":false,
@@ -1171,5 +1326,18 @@ mod tests {
         assert_eq!(basis.len(), 1);
         assert_eq!(restricted_specialized_rank(&symbolic_rows, 0, &basis), 1);
         assert_eq!(restricted_specialized_rank(&symbolic_rows, 1, &basis), 1);
+    }
+
+    #[test]
+    fn fraction_free_determinant_matches_two_by_two_formula() {
+        let matrix = vec![
+            vec![Uni::new(vec![1, 1]), Uni::constant(2)],
+            vec![Uni::constant(3), Uni::new(vec![4, 1])],
+        ];
+        let expected = matrix[0][0]
+            .mul(&matrix[1][1])
+            .sub(&matrix[0][1].mul(&matrix[1][0]));
+        let (actual, _) = polynomial_determinant(matrix);
+        assert_eq!(actual, expected);
     }
 }

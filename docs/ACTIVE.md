@@ -16,7 +16,7 @@ _(none pinned — set one with `/goal <text>`)_
 
 ## Active items (top = next)
 
-- [ ] Generic-chart determinant and exceptional-target gate (Codex, started 2026-12-04, branch codex/generic-chart-branch-polynomial)
+- [x] Generic-chart determinant and exceptional-target gate (Codex, started 2026-12-04, branch codex/generic-chart-branch-polynomial, PR #16)
 - [x] Symbolic coefficient-circuit compression and pivot selection (Codex, started 2026-12-04, branch codex/symbolic-circuit-compression, PR #15)
 - [x] Symbolic target-coefficient pivot-degree probe (Codex, started 2026-12-04, branch codex/symbolic-pivot-degree-probe, PR #14)
 - [x] Exhaustive target-parameter F4 branch census (Codex, started 2026-12-04, branch codex/target-parameter-branch-census, PR #13)

@@ -61,6 +61,9 @@ The exact target-symbolic pivot measurements are in
 The coefficient-circuit and stable-pivot follow-up is in
 [SYMBOLIC_CIRCUIT_RESULTS.md](SYMBOLIC_CIRCUIT_RESULTS.md) and
 [SYMBOLIC_CIRCUIT_SUMMARY.json](SYMBOLIC_CIRCUIT_SUMMARY.json).
+The generic-chart determinant and exceptional-target gate is in
+[GENERIC_CHART_RESULTS.md](GENERIC_CHART_RESULTS.md) and
+[GENERIC_CHART_SUMMARY.json](GENERIC_CHART_SUMMARY.json).
 
 ## Checks
 

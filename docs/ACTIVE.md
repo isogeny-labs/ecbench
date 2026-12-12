@@ -16,7 +16,7 @@ _(none pinned — set one with `/goal <text>`)_
 
 ## Active items (top = next)
 
-- [ ] Include Rust `#[path]` source files in the pinned crypto sparse checkout (Codex, started 2026-12-11, branch codex/ecbench-sparse-path-sources-20261211, PR #21)
+- [x] Include Rust `#[path]` source files in the pinned crypto sparse checkout (Codex, completed 2026-12-11, branch codex/ecbench-sparse-path-sources-20261211, PR #21)
 - [x] Structured target-query solver sweep: interaction templates, displacement rank, Schur complements, shared Krylov, and provenance normalization (Codex, started 2026-12-04, branch codex/structured-query-solver-sweep, PR #20)
 - [x] Target-row elimination trace and shift recurrence gate (Codex, started 2026-12-04, branch codex/target-row-elimination-trace, PR #19)
 - [x] Query-driven B=3 scaling control (Codex, started 2026-12-04, branch codex/query-driven-b3-scaling, PR #18)

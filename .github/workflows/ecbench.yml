@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Test sparse source discovery
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
       - name: Fetch pinned crypto source
         run: ./tools/bootstrap_crypto.sh
       - name: Warn when the crypto pin is old
@@ -41,6 +43,7 @@ jobs:
         run: |
           diff -u deps/crypto/src/bin/ecbench.rs src/bin/ecbench.rs
           diff -ru deps/crypto/src/bin/ecbench src/bin/ecbench
+          diff -u deps/crypto/src/ecc/mont_vt.rs src/ecc/mont_vt.rs
       - name: Smoke session
         run: ./target/release/ecbench run --spec deps/crypto/docs/ecbench/specs/smoke-prime.json --out "$RUNNER_TEMP/smoke" --cpus none
       - name: Verify smoke session with every run replayed

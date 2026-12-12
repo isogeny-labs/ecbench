@@ -43,6 +43,8 @@ jobs:
           rm -rf src/bin/ecbench src/bin/ecbench.rs
           cp deps/crypto/src/bin/ecbench.rs src/bin/ecbench.rs
           cp -r deps/crypto/src/bin/ecbench src/bin/ecbench
+          mkdir -p src/ecc
+          cp deps/crypto/src/ecc/mont_vt.rs src/ecc/mont_vt.rs
       - name: Check, build, smoke session, verify, compare
         if: steps.pin.outputs.same != 'true'
         id: checks

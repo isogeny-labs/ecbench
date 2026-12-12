@@ -875,12 +875,14 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "crypto",
+ "hex",
  "num-bigint 0.4.8",
  "num-traits",
  "rand",
  "rayon",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

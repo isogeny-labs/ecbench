@@ -4,15 +4,17 @@
 Usage: crypto_inputs.py DEPS_CRYPTO_DIR
 
 The crate is a path dependency, so Cargo needs every path crate it names
-(followed through each crate's own manifest) and every file a library or
-path-crate source embeds with include_str!/include_bytes!.  Both are read
-from the checked-out source, so the list follows the pin instead of going
-stale.  Paths come from the source tree of `HEAD`; nothing is executed.
+(followed through each crate's own manifest), Rust sources referenced by
+#[path] or include!, and files embedded with include_str!/include_bytes!.
+These are read from the checked-out source, so the list follows the pin
+instead of going stale. Paths come from the source tree of `HEAD`; nothing
+is executed.
 """
 
 import re
 import subprocess
 import sys
+from collections import deque
 from pathlib import PurePosixPath
 
 PATH_DEP = re.compile(r'=\s*\{[^}\n]*\bpath\s*=\s*"([^"\n]+)"')
@@ -20,6 +22,8 @@ EMBED = re.compile(r'include_(?:str|bytes)!\(\s*"([^"\n]+)"')
 EMBED_ROOT = re.compile(
     r'include_(?:str|bytes)!\(\s*concat!\(\s*env!\("CARGO_MANIFEST_DIR"\),\s*"([^"\n]+)"'
 )
+PATH_SOURCE = re.compile(r'#\[\s*path\s*=\s*"([^"\n]+)"\s*\]')
+INCLUDE_SOURCE = re.compile(r'\binclude!\(\s*"([^"\n]+)"\s*\)')
 
 
 def git(repo, *args):
@@ -67,11 +71,24 @@ def main():
 
     roots = ["src/"] + [f"{crate}/src/" for crate in crates]
     inputs = set()
-    for file in sorted(tracked):
-        if not file.endswith(".rs") or not any(file.startswith(r) for r in roots):
+    queue = deque(
+        (file, next((c for c in crates if file.startswith(f"{c}/")), ""))
+        for file in sorted(tracked)
+        if file.endswith(".rs") and any(file.startswith(r) for r in roots)
+    )
+    seen = set()
+    while queue:
+        file, crate = queue.popleft()
+        if (file, crate) in seen:
             continue
+        seen.add((file, crate))
         text = show(repo, file) or ""
-        crate = next((c for c in crates if file.startswith(f"{c}/")), "")
+        for rel in PATH_SOURCE.findall(text) + INCLUDE_SOURCE.findall(text):
+            source = norm(f"{PurePosixPath(file).parent}/{rel}")
+            if source in tracked:
+                inputs.add(source)
+                if source.endswith(".rs"):
+                    queue.append((source, crate))
         for rel in EMBED.findall(text):
             inputs.add(norm(f"{PurePosixPath(file).parent}/{rel}"))
         for rel in EMBED_ROOT.findall(text):

@@ -15,6 +15,7 @@ PR, not in this file.
 _(none pinned — set one with `/goal <text>`)_
 
 ## Active items (top = next)
+- [ ] Run the Rust tests in CI: `.github/workflows/` invokes `cargo check --locked --bin ecbench` and `cargo build --locked --release --bin ecbench` but never `cargo test`, so the 16 `#[test]` functions under `src/` have no automated gate; measured locally they are 15 passed / 0 failed / 1 ignored in 36.8 s after `tools/bootstrap_crypto.sh` (Claude Code, started 2026-12-12, branch claude/ecbench-cargo-test-in-ci-20261212)
 
 - [x] Structured target-query solver sweep: interaction templates, displacement rank, Schur complements, shared Krylov, and provenance normalization (Codex, started 2026-12-04, branch codex/structured-query-solver-sweep, PR #20)
 - [x] Target-row elimination trace and shift recurrence gate (Codex, started 2026-12-04, branch codex/target-row-elimination-trace, PR #19)

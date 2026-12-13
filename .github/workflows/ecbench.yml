@@ -35,6 +35,12 @@ jobs:
           fi
       - name: Check CLI
         run: cargo check --locked --bin ecbench
+      # cargo check type-checks the #[test] bodies and discards them, so until
+      # 2026-12-12 the 16 tests under src/ had no gate at all. They need
+      # deps/crypto, hence the position after the bootstrap above; locally they
+      # run 15 passed / 0 failed / 1 ignored in 36.8 s.
+      - name: Test
+        run: cargo test --locked
       - name: Build release CLI
         run: cargo build --locked --release --bin ecbench
       - name: Check the CLI copy matches the pinned crypto source

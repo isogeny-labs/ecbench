@@ -37,6 +37,13 @@ jobs:
         run: cargo check --locked --bin ecbench
       - name: Build release CLI
         run: cargo build --locked --release --bin ecbench
+      # `cargo check` and `cargo build` do not build the test target, so the
+      # unit tests in src/bin/ecbench/ were never compiled, let alone run. A
+      # fixture that an include_str! cannot resolve then leaves every one of
+      # those tests dead while this workflow stays green -- which is the state
+      # the copied CLI is in on at least one in-flight branch.
+      - name: Test CLI
+        run: cargo test --locked --release --bin ecbench
       - name: Check the CLI copy matches the pinned crypto source
         run: |
           diff -u deps/crypto/src/bin/ecbench.rs src/bin/ecbench.rs

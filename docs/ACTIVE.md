@@ -12,9 +12,36 @@ PR, not in this file.
 
 ## Current goal
 
-_(none pinned — set one with `/goal <text>`)_
+**A measurement this repository publishes is reproducible from its own data, and
+a check that reports green has actually run** (pinned 2026-12-13, Claude Code,
+from the 2026-12-12 cross-repository correctness audit).
+
+This is a standing invariant, not a task: it is never "done", and each session
+leaves it measurably less violated than it found it. Work it by taking the
+first unchecked item below. When none is left, re-derive the list rather than
+treating the goal as closed:
+
+1. `cargo test --locked --release --bin ecbench` and every other CI step, on a
+   clean checkout and on each in-flight branch. A step that cannot run is worse
+   than one that fails, because it reports nothing.
+2. Every `#[test]` that returns early, prints `SKIP`, or asserts nothing — a
+   test that cannot fail is a false green. Make it fail loudly or delete it.
+3. Every published ratio, speed-up or cost: recompute it from the raw file it
+   cites. Check the unit matches the ledger's, that a control arm's drift is
+   not being counted as the candidate's gain, and that a plotted cell is not
+   standing in for a panel that disagrees with it.
+4. Every pinned digest: confirm it still matches. A pin that is recorded and
+   never compared is not assurance.
+
+Findings and method from the audit that pinned this:
+`/home/adamburan/audit-20261212/FINDINGS.md` (durable, outside the scratchpad),
+with the per-repo reports beside it. Anything fixed here lands as a PR with the
+before-and-after measurement in the body, never an assertion that it is better.
 
 ## Active items (top = next)
+- [ ] The three `include_str!` fixtures on `codex/ecbench-sparse-path-sources-20261211` resolve under the gitignored `deps/crypto/research/`, so `cargo test` exits 101 on that branch. The copy check holds `src/bin/ecbench` byte-identical to upstream, so the paths cannot be repaired here: either the fixtures travel with the sources from upstream `crypto`, or they are vendored at the paths the sources already expect (~3.5 KB each; `research/` already holds 380 tracked files). Owner's call; the new CI step will now surface it on that branch's PR
+- [ ] `native/rust_flint_bridge.c` is absent from this repo and from the pinned source, so `isogeny-evaluate` and `isogeny-candidate` are unrunnable as shipped. The audit reimplemented the shim ABI to exercise them; vendor or generate it
+- [ ] `scalar_timing`, `endpoint_pairs` and `retained_chain_study` were never executed during the audit (each needs a session directory or the research spec missing above). Run them and check their outputs are validated rather than discarded
 
 - [x] Run the unit tests in CI: `cargo check` and `cargo build` do not build the test target, so the tests in `src/bin/ecbench/` are never compiled. On branch `codex/ecbench-sparse-path-sources-20261211` three `include_str!` fixtures resolve under the gitignored `deps/crypto/research/`, so `cargo test` exits 101 and every test in that module is dead while the workflow stays green. Add a `cargo test --locked --release --bin ecbench` step (Claude Code, started 2026-12-12, branch claude/ecbench-test-target-20261212, PR #22)
 - [x] Structured target-query solver sweep: interaction templates, displacement rank, Schur complements, shared Krylov, and provenance normalization (Codex, started 2026-12-04, branch codex/structured-query-solver-sweep, PR #20)

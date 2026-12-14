@@ -39,11 +39,21 @@ jobs:
         run: cargo check --locked --bin ecbench
       - name: Build release CLI
         run: cargo build --locked --release --bin ecbench
+      # `cargo check` and `cargo build` do not build the test target, so the
+      # unit tests in src/bin/ecbench/ were never compiled, let alone run. A
+      # fixture that an include_str! cannot resolve then leaves every one of
+      # those tests dead while this workflow stays green -- which is the state
+      # the copied CLI is in on at least one in-flight branch.
+      - name: Test CLI
+        run: cargo test --locked --release --bin ecbench
       - name: Check the CLI copy matches the pinned crypto source
         run: |
           diff -u deps/crypto/src/bin/ecbench.rs src/bin/ecbench.rs
           diff -ru deps/crypto/src/bin/ecbench src/bin/ecbench
           diff -u deps/crypto/src/ecc/mont_vt.rs src/ecc/mont_vt.rs
+          diff -u deps/crypto/research/retained_chain_ic_20261109/pipeline-m3.json research/retained_chain_ic_20261109/pipeline-m3.json
+          diff -u deps/crypto/research/retained_chain_ic_20261109/pipeline-m4.json research/retained_chain_ic_20261109/pipeline-m4.json
+          diff -u deps/crypto/research/prime_conductor_gap80_20261031/paired-schedule-20261118/paired-cli-spec.json research/prime_conductor_gap80_20261031/paired-schedule-20261118/paired-cli-spec.json
       - name: Smoke session
         run: ./target/release/ecbench run --spec deps/crypto/docs/ecbench/specs/smoke-prime.json --out "$RUNNER_TEMP/smoke" --cpus none
       - name: Verify smoke session with every run replayed

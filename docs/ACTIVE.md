@@ -39,7 +39,7 @@ with the per-repo reports beside it. Anything fixed here lands as a PR with the
 before-and-after measurement in the body, never an assertion that it is better.
 
 ## Active items (top = next)
-- [ ] Move Linux x86 CI jobs to the wrx90 self-hosted runner via `${{ vars.RUNS_ON || 'wrx90' }}` (Claude Code, started 2026-12-20, branch claude/runs-on-wrx90-20261220)
+- [ ] Move Linux x86 CI jobs to the wrx90 self-hosted runner via `${{ vars.RUNS_ON || 'wrx90' }}` (Claude Code, started 2026-12-20, branch claude/runs-on-wrx90-20261220, PR #24)
 
 - [ ] `native/rust_flint_bridge.c` is absent from this repo and from the pinned source, so `isogeny-evaluate` and `isogeny-candidate` are unrunnable as shipped. The audit reimplemented the shim ABI to exercise them; vendor or generate it
 - [ ] `scalar_timing`, `endpoint_pairs` and `retained_chain_study` were never executed during the audit (each needs a session directory or the research spec missing above). Run them and check their outputs are validated rather than discarded

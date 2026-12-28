@@ -23,6 +23,7 @@ DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})(?:-[\w.-]+)?\.md$")
 HEADING = re.compile(r"^(#{1,6})\s+(.*\S)\s*$")
 OPEN = re.compile(r"open threads", re.I)
 STANDARD = re.compile(r"^(what was done|decisions made|open threads|errors)", re.I)
+NONE_LINE = re.compile(r"[-*]?\s*(none\.?|n/a|-)", re.I)
 
 
 def repo_root() -> Path:
@@ -32,14 +33,20 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-def dated_logs(log_dir: Path) -> dict[str, list[Path]]:
+def dated_logs(log_dir: Path, latest_dates: int | None = None) -> dict[str, list[Path]]:
     by_date: dict[str, list[Path]] = {}
     if not log_dir.is_dir():
         return by_date
-    for p in log_dir.iterdir():
-        m = DATED.match(p.name)
-        if m and p.is_file():
-            by_date.setdefault(m.group(1), []).append(p)
+    with os.scandir(log_dir) as it:
+        for entry in it:
+            if not entry.name.endswith(".md"):
+                continue
+            m = DATED.match(entry.name)
+            if m and entry.is_file():
+                by_date.setdefault(m.group(1), []).append(Path(entry.path))
+    if latest_dates is not None and len(by_date) > latest_dates:
+        keep = set(sorted(by_date)[-latest_dates:])
+        by_date = {d: by_date[d] for d in keep}
     for files in by_date.values():
         # Topic logs first, the shared daily file last, so its newest entries end the list.
         files.sort(key=lambda p: (p.name == f"{p.name[:10]}.md", p.name))
@@ -56,7 +63,7 @@ def open_threads(path: Path) -> list[tuple[str, list[str]]]:
     def flush() -> None:
         nonlocal buf
         body = [l for l in buf if l.strip()]
-        if body and not all(re.fullmatch(r"[-*]?\s*(none\.?|n/a|-)", l.strip(), re.I) for l in body):
+        if body and not all(NONE_LINE.fullmatch(l.strip()) for l in body):
             out.append((entry, body))
         buf = []
 
@@ -103,7 +110,7 @@ def main() -> int:
     else:
         lines += ["No docs/ACTIVE.md: no pinned goal; falling back to open threads.", ""]
 
-    by_date = dated_logs(root / "docs" / "session-logs")
+    by_date = dated_logs(root / "docs" / "session-logs", latest_dates=2)
     found: list[tuple[str, list[str]]] = []
     for date in sorted(by_date)[-2:]:  # oldest first, so the list tail is newest
         for f in by_date[date]:

@@ -15,7 +15,6 @@ import re
 import subprocess
 import sys
 from collections import deque
-from pathlib import PurePosixPath
 
 PATH_DEP = re.compile(r'=\s*\{[^}\n]*\bpath\s*=\s*"([^"\n]+)"')
 EMBED = re.compile(r'include_(?:str|bytes)!\(\s*"([^"\n]+)"')
@@ -32,67 +31,152 @@ def git(repo, *args):
     ).stdout
 
 
-def show(repo, path):
-    try:
-        return git(repo, "show", f"HEAD:{path}")
-    except subprocess.CalledProcessError:
-        return None
+class BatchGitReader:
+    """Read many HEAD:<path> blobs through one persistent `git cat-file --batch` pipe."""
+
+    def __init__(self, repo: str):
+        self._proc = subprocess.Popen(
+            ["git", "-C", repo, "cat-file", "--batch"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+
+    def show(self, path: str):
+        assert self._proc.stdin is not None and self._proc.stdout is not None
+        self._proc.stdin.write(f"HEAD:{path}\n".encode("utf-8"))
+        self._proc.stdin.flush()
+        header = self._proc.stdout.readline().decode("utf-8", errors="replace").rstrip("\n")
+        if not header or header.endswith(" missing"):
+            return None
+        parts = header.rsplit(" ", 2)
+        if len(parts) != 3:
+            return None
+        size = int(parts[2])
+        data = self._proc.stdout.read(size)
+        self._proc.stdout.read(1)  # trailing LF emitted by cat-file --batch
+        return data.decode("utf-8", errors="replace")
+
+    def close(self):
+        if self._proc.stdin is not None:
+            try:
+                self._proc.stdin.close()
+            except BrokenPipeError:
+                pass
+        if self._proc.stdout is not None:
+            self._proc.stdout.close()
+        self._proc.wait()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
 
 
-def norm(path):
-    parts = []
-    for part in PurePosixPath(path).parts:
+def norm(path: str) -> str:
+    parts: list[str] = []
+    for part in path.split("/"):
+        if not part or part == ".":
+            continue
         if part == "..":
             if not parts:
                 raise SystemExit(f"path escapes the crypto checkout: {path}")
             parts.pop()
-        elif part != ".":
+        else:
             parts.append(part)
     return "/".join(parts)
 
 
+def parent_dir(path: str) -> str:
+    idx = path.rfind("/")
+    return path[:idx] if idx >= 0 else "."
+
+
+def owner_crate(path: str, crates_by_dir: dict[str, str]) -> str:
+    idx = path.rfind("/")
+    while idx > 0:
+        prefix = path[:idx]
+        hit = crates_by_dir.get(prefix)
+        if hit is not None:
+            return hit
+        idx = path.rfind("/", 0, idx)
+    return ""
+
+
 def main():
     repo = sys.argv[1]
-    tracked = set(git(repo, "ls-tree", "-r", "--name-only", "HEAD").split("\n"))
+    tracked_lines = git(repo, "ls-tree", "-r", "--name-only", "HEAD").splitlines()
+    tracked = set(tracked_lines)
 
-    crates, queue = [], ["."]
-    while queue:
-        crate = queue.pop(0)
-        manifest = show(repo, "Cargo.toml" if crate == "." else f"{crate}/Cargo.toml")
-        for rel in PATH_DEP.findall(manifest or ""):
-            dep = norm(f"{crate}/{rel}")
-            if dep not in crates:
-                crates.append(dep)
-                queue.append(dep)
+    with BatchGitReader(repo) as reader:
+        crates: list[str] = []
+        crates_seen: set[str] = set()
+        crate_queue = deque(["."])
+        while crate_queue:
+            crate = crate_queue.popleft()
+            manifest = reader.show("Cargo.toml" if crate == "." else f"{crate}/Cargo.toml")
+            if not manifest or "path" not in manifest:
+                continue
+            for rel in PATH_DEP.findall(manifest):
+                dep = norm(f"{crate}/{rel}")
+                if dep not in crates_seen:
+                    crates_seen.add(dep)
+                    crates.append(dep)
+                    crate_queue.append(dep)
 
-    patterns = []
-    for crate in crates:
-        patterns += [f"/{crate}/Cargo.toml", f"/{crate}/Cargo.lock", f"/{crate}/build.rs", f"/{crate}/src/"]
+        patterns = []
+        crates_by_dir: dict[str, str] = {}
+        for crate in crates:
+            patterns += [
+                f"/{crate}/Cargo.toml",
+                f"/{crate}/Cargo.lock",
+                f"/{crate}/build.rs",
+                f"/{crate}/src/",
+            ]
+            # Preserve first-seen crate match semantics when nested crates exist.
+            crates_by_dir.setdefault(crate, crate)
 
-    roots = ["src/"] + [f"{crate}/src/" for crate in crates]
-    inputs = set()
-    queue = deque(
-        (file, next((c for c in crates if file.startswith(f"{c}/")), ""))
-        for file in sorted(tracked)
-        if file.endswith(".rs") and any(file.startswith(r) for r in roots)
-    )
-    seen = set()
-    while queue:
-        file, crate = queue.popleft()
-        if (file, crate) in seen:
-            continue
-        seen.add((file, crate))
-        text = show(repo, file) or ""
-        for rel in PATH_SOURCE.findall(text) + INCLUDE_SOURCE.findall(text):
-            source = norm(f"{PurePosixPath(file).parent}/{rel}")
-            if source in tracked:
-                inputs.add(source)
-                if source.endswith(".rs"):
-                    queue.append((source, crate))
-        for rel in EMBED.findall(text):
-            inputs.add(norm(f"{PurePosixPath(file).parent}/{rel}"))
-        for rel in EMBED_ROOT.findall(text):
-            inputs.add(norm(f"{crate}/{rel.lstrip('/')}" if crate else rel.lstrip("/")))
+        roots_tuple = ("src/",) + tuple(f"{crate}/src/" for crate in crates)
+        rs_files = sorted(
+            f for f in tracked_lines if f.endswith(".rs") and f.startswith(roots_tuple)
+        )
+
+        inputs: set[str] = set()
+        queue = deque((file, owner_crate(file, crates_by_dir)) for file in rs_files)
+        seen: set[tuple[str, str]] = set()
+        while queue:
+            file, crate = queue.popleft()
+            key = (file, crate)
+            if key in seen:
+                continue
+            seen.add(key)
+            text = reader.show(file)
+            if not text:
+                continue
+            has_path = "path" in text
+            has_include = "include" in text
+            if not has_path and not has_include:
+                continue
+            pdir = parent_dir(file)
+            rels = []
+            if has_path:
+                rels.extend(PATH_SOURCE.findall(text))
+            if has_include:
+                rels.extend(INCLUDE_SOURCE.findall(text))
+            for rel in rels:
+                source = norm(f"{pdir}/{rel}")
+                if source in tracked:
+                    inputs.add(source)
+                    if source.endswith(".rs"):
+                        queue.append((source, crate))
+            if has_include and "include_" in text:
+                for rel in EMBED.findall(text):
+                    inputs.add(norm(f"{pdir}/{rel}"))
+                if "CARGO_MANIFEST_DIR" in text:
+                    for rel in EMBED_ROOT.findall(text):
+                        stripped = rel.lstrip("/")
+                        inputs.add(norm(f"{crate}/{stripped}" if crate else stripped))
+
     patterns += [f"/{p}" for p in sorted(inputs) if p in tracked and not p.startswith("src/")]
     print("\n".join(patterns))
 

@@ -44,6 +44,15 @@ class Classify(unittest.TestCase):
     def test_self_hosted_flow_sequence_passes(self):
         self.assertEqual(mod.classify("[self-hosted, Linux, X64, kata-kvm]"), "ok")
 
+    def test_flow_sequence_does_not_hide_a_hosted_only_expression(self):
+        self.assertEqual(mod.classify("[%s]" % HOSTED_ONLY), "hosted-only")
+
+    def test_flow_sequence_does_not_hide_an_unconditional_hosted_expression(self):
+        self.assertEqual(mod.classify("[${{ 'ubuntu-latest' }}]"), "bare")
+
+    def test_flow_sequence_keeps_a_self_hosted_expression_ok(self):
+        self.assertEqual(mod.classify("[%s]" % SELF_HOSTED), "ok")
+
     def test_expression_with_no_condition_is_a_bare_label(self):
         self.assertEqual(mod.classify("${{ 'ubuntu-latest' }}"), "bare")
 
@@ -121,6 +130,54 @@ class Scan(unittest.TestCase):
         root = self._repo(
             "jobs:\n  a:\n    runs-on:\n      - self-hosted\n      - Linux\n")
         self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_block_sequence_stops_at_the_end_of_its_own_list(self):
+        # A later job's steps must not be folded into this job's label list:
+        # the `- uses:` item below belongs to job `b`, not to `a`'s runs-on.
+        root = self._repo(
+            "jobs:\n"
+            "  a:\n"
+            "    runs-on:\n"
+            "      - self-hosted\n"
+            "      - Linux\n"
+            "    steps:\n"
+            "      - run: true\n"
+            "  b:\n"
+            "    runs-on: %s\n"
+            "    strategy:\n"
+            "      matrix:\n"
+            "        image:\n"
+            "          - ubuntu-latest\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_empty_runs_on_without_a_sequence_harvests_nothing(self):
+        # `runs-on:` with no list under it is malformed, but it must not reach
+        # out to an unrelated `- ubuntu-latest` further down the file.
+        root = self._repo(
+            "jobs:\n"
+            "  a:\n"
+            "    runs-on:\n"
+            "    steps:\n"
+            "      - run: true\n"
+            "  b:\n"
+            "    runs-on: %s\n"
+            "    strategy:\n"
+            "      matrix:\n"
+            "        image:\n"
+            "          - ubuntu-latest\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root]), 0)
+
+    def test_block_sequence_hosted_label_is_still_caught_in_a_multi_job_file(self):
+        root = self._repo(
+            "jobs:\n"
+            "  a:\n"
+            "    runs-on:\n"
+            "      - ubuntu-latest\n"
+            "    steps:\n"
+            "      - run: true\n"
+            "  b:\n"
+            "    runs-on: %s\n" % SELF_HOSTED)
+        self.assertEqual(mod.main(["--root", root]), 1)
 
     def test_fallback_passes_by_default_and_fails_under_strict(self):
         root = self._repo("jobs:\n  a:\n    runs-on: %s\n" % FALLBACK)

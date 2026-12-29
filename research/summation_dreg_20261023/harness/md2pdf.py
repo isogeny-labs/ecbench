@@ -8,8 +8,18 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.fonts import addMapping
 
+# Fallbacks, used when the DejaVu TTFs are not available. They are defined
+# before _register_fonts() runs because the assignments below read them.
+FSANS, FBOLD, FOBL = 'Helvetica', 'Helvetica-Bold', 'Helvetica-Oblique'
+FBOLDOBL, FMONO = 'Helvetica-BoldOblique', 'Courier'
+
 def _register_fonts():
-    import matplotlib
+    # matplotlib is only a source of bundled TTFs here; without it the
+    # renderer still works on the built-in fonts above.
+    try:
+        import matplotlib
+    except ImportError:
+        return
     d = os.path.join(os.path.dirname(matplotlib.__file__), 'mpl-data', 'fonts', 'ttf')
     reg = [('DejaVu', 'DejaVuSans.ttf'), ('DejaVu-Bold', 'DejaVuSans-Bold.ttf'),
            ('DejaVu-Oblique', 'DejaVuSans-Oblique.ttf'), ('DejaVu-BoldOblique', 'DejaVuSans-BoldOblique.ttf'),

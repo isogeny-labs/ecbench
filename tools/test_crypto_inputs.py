@@ -51,6 +51,47 @@ class CryptoInputsTests(unittest.TestCase):
                 "/crates/helper/data/extra.txt",
             }.issubset(patterns))
 
+    def test_nested_path_crate_owns_its_manifest_dir_embed(self):
+        # `crates/helper` is discovered before `crates/helper/inner`, so a
+        # first-match prefix scan attributes the inner crate's
+        # CARGO_MANIFEST_DIR embed to the outer crate.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            files = {
+                "Cargo.toml": '[package]\nname = "root"\nversion = "0.1.0"\n'
+                '[dependencies]\nhelper = { path = "crates/helper" }\n',
+                "src/lib.rs": "pub mod nothing;\n",
+                "crates/helper/Cargo.toml": '[package]\nname = "helper"\n'
+                'version = "0.1.0"\n[dependencies]\n'
+                'inner = { path = "inner" }\n',
+                "crates/helper/src/lib.rs": "pub const A: u8 = 1;\n",
+                "crates/helper/inner/Cargo.toml": '[package]\nname = "inner"\n'
+                'version = "0.1.0"\n',
+                "crates/helper/inner/src/lib.rs": 'const DATA: &str = include_str!('
+                'concat!(env!("CARGO_MANIFEST_DIR"), "/data/inner.txt"));\n',
+                "crates/helper/inner/data/inner.txt": "inner data\n",
+                "crates/helper/data/inner.txt": "outer data\n",
+            }
+            for name, content in files.items():
+                path = repo / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content)
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(
+                ["git", "-C", str(repo), "-c", "user.name=Test",
+                 "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture"],
+                check=True,
+            )
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(repo)],
+                check=True, capture_output=True, text=True,
+            )
+            patterns = set(result.stdout.splitlines())
+            self.assertIn("/crates/helper/inner/data/inner.txt", patterns)
+            self.assertNotIn("/crates/helper/data/inner.txt", patterns)
+
 
 if __name__ == "__main__":
     unittest.main()

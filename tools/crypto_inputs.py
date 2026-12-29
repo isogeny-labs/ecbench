@@ -72,7 +72,10 @@ def main():
     roots = ["src/"] + [f"{crate}/src/" for crate in crates]
     inputs = set()
     queue = deque(
-        (file, next((c for c in crates if file.startswith(f"{c}/")), ""))
+        # A file in a nested path crate matches both crates' prefixes; the
+        # longest one owns it, and owns its CARGO_MANIFEST_DIR.
+        (file, max((c for c in crates if file.startswith(f"{c}/")),
+                   key=len, default=""))
         for file in sorted(tracked)
         if file.endswith(".rs") and any(file.startswith(r) for r in roots)
     )

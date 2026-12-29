@@ -39,6 +39,8 @@ HOSTED = re.compile(
 RUNS_ON = re.compile(r"^(?P<indent>[ \t]*)runs-on:(?P<rest>.*)$")
 SEQ_ITEM = re.compile(r"^(?P<indent>[ \t]*)-[ \t]+(?P<item>.+?)[ \t]*$")
 SELF_HOSTED = re.compile(r"vars\.RUNS_ON|wrx90|MACOS_RUNS_ON|self-hosted")
+# Worst-first ordering of the verdicts, so a sequence reports its worst item.
+SEVERITY = {"ok": 0, "fallback": 1, "unguarded": 2, "hosted-only": 3, "bare": 4}
 FORK_GUARD = "head.repo.full_name == github.repository"
 EXEMPTIONS = ".github/runner-policy-exemptions.txt"
 
@@ -83,7 +85,37 @@ def unquote(value: str) -> str:
 def flow_items(value: str) -> list[str] | None:
     if not (value.startswith("[") and value.endswith("]")):
         return None
-    return [unquote(part.strip()) for part in value[1:-1].split(",") if part.strip()]
+    # Split on the commas that separate items, not on the ones inside an
+    # expression (`contains(vars.X, 'y')`) or inside a quoted scalar.
+    parts, current, depth, quote = [], [], 0, ""
+    index = 0
+    body = value[1:-1]
+    while index < len(body):
+        char = body[index]
+        if quote:
+            if char == quote:
+                quote = ""
+        elif char in "'\"":
+            quote = char
+        elif body.startswith("${{", index):
+            depth += 1
+            current.append(body[index:index + 3])
+            index += 3
+            continue
+        elif body.startswith("}}", index) and depth:
+            depth -= 1
+            current.append(body[index:index + 2])
+            index += 2
+            continue
+        elif char == "," and depth == 0:
+            parts.append("".join(current))
+            current = []
+            index += 1
+            continue
+        current.append(char)
+        index += 1
+    parts.append("".join(current))
+    return [unquote(part.strip()) for part in parts if part.strip()]
 
 
 def classify(value: str, public: bool = False,
@@ -98,6 +130,22 @@ def classify(value: str, public: bool = False,
     if items is not None:
         if any(HOSTED.fullmatch(i) for i in items):
             return "bare"
+        # An item that is itself an expression needs the same analysis a
+        # scalar `runs-on:` expression gets; without it, wrapping a
+        # hosted-only expression in `[ ... ]` escapes the policy. Recurse per
+        # item, never on the joined list: joining would hide which branch of
+        # which item carries the hosted label.
+        worst = "ok"
+        for item in items:
+            if "${{" not in item:
+                continue
+            verdict = classify(item, public=public,
+                               target_trigger=target_trigger,
+                               job_if=job_if, untrusted=untrusted)
+            if SEVERITY[verdict] > SEVERITY[worst]:
+                worst = verdict
+        if worst != "ok":
+            return worst
         # A self-hosted label list carries no guard of its own, so in a public
         # repository a fork's pull request reaches it.
         if (public and untrusted and not job_if
@@ -314,9 +362,22 @@ def scan(paths: list[str], root: str, public: bool) -> dict[str, list[str]]:
             number = i + 1
             i += used
             if not value:
-                seq = [SEQ_ITEM.match(n).group("item")
-                       for n in lines[number:]
-                       if SEQ_ITEM.match(n)]
+                # The block sequence is the run of `- item` lines that
+                # immediately follows the key and is indented no less than it.
+                # Scanning the rest of the file instead would pull in other
+                # jobs' steps and matrix entries, which both misreports this
+                # job and lets a real bare label hide behind an unrelated one.
+                key_indent = len(RUNS_ON.match(lines[number - 1])
+                                 .group("indent").expandtabs(8))
+                seq = []
+                for n in lines[number:]:
+                    item = SEQ_ITEM.match(n)
+                    if not item:
+                        break
+                    if len(item.group("indent").expandtabs(8)) < key_indent:
+                        break
+                    seq.append(item.group("item"))
+                    i += 1
                 if not seq:
                     continue
                 value = "[%s]" % ",".join(seq)

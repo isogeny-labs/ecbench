@@ -117,7 +117,7 @@ def main() -> int:
     else:
         lines += ["No open threads found in docs/session-logs/.", ""]
 
-    lines += [
+    protocol = [
         "## Protocol",
         "Work the first unchecked item in docs/ACTIVE.md; if there is none, pick the",
         "open thread above that is most recent and not owned by another live session",
@@ -126,9 +126,21 @@ def main() -> int:
         "commit it alone, push, and open a draft PR named after the task",
         "(AGENTS.md, \"First step of every task\"). Mark the PR ready when done.",
     ]
-    if len(lines) > args.max_lines:
-        lines = lines[: args.max_lines - 1] + [f"... (truncated at {args.max_lines} lines; rerun with --max-lines)"]
-    text = "\n".join(lines)
+    # Cap printed lines, not list elements: one element (the whole of
+    # docs/ACTIVE.md) carries many newlines, so counting elements let a brief
+    # far longer than the cap through untouched. The protocol block is the
+    # instruction the brief exists to deliver, so it is kept and the body is
+    # what gets cut.
+    body = "\n".join(lines).split("\n")
+    if len(body) + len(protocol) > args.max_lines:
+        notice = f"... (truncated at {args.max_lines} lines; rerun with --max-lines)"
+        keep = args.max_lines - len(protocol) - 1
+        if keep > 0:
+            body = body[:keep] + [notice]
+        else:
+            body = [notice][: max(args.max_lines - 1, 0)]
+            protocol = protocol[: max(args.max_lines - len(body), 0)]
+    text = "\n".join(body + protocol)
     if args.hook_json:
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "SessionStart", "additionalContext": text}}))

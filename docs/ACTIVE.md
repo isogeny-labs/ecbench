@@ -39,7 +39,7 @@ with the per-repo reports beside it. Anything fixed here lands as a PR with the
 before-and-after measurement in the body, never an assertion that it is better.
 
 ## Active items (top = next)
-- [x] Replace O(N) `git show` subprocesses in `tools/crypto_inputs.py` with a single `git cat-file --batch` reader and optimize `tools/goal_brief.py` directory scanning (Antigravity, completed 2026-12-27, branch perf/ecbench-batch-inputs-20261227, PR #26)
+- [x] Convert `tools/crypto_inputs.py` and `tools/goal_brief.py` to zero-dependency native Rust (`tools/ecbench_tools_rs`, wave-pipelined `git cat-file --batch` + lazy top-prefix `ls-tree` index, cached outside the worktree with optimized Python fallback) (Antigravity, started 2026-12-27, completed 2026-12-30, branch perf/ecbench-batch-inputs-20261227, PR #26)
 - [ ] `native/rust_flint_bridge.c` is absent from this repo and from the pinned source, so `isogeny-evaluate` and `isogeny-candidate` are unrunnable as shipped. The audit reimplemented the shim ABI to exercise them; vendor or generate it
 - [ ] `scalar_timing`, `endpoint_pairs` and `retained_chain_study` were never executed during the audit (each needs a session directory or the research spec missing above). Run them and check their outputs are validated rather than discarded
 

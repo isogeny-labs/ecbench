@@ -9,11 +9,100 @@ The crate is a path dependency, so Cargo needs every path crate it names
 These are read from the checked-out source, so the list follows the pin
 instead of going stale. Paths come from the source tree of `HEAD`; nothing
 is executed.
+
+Dispatches to the zero-dependency native Rust implementation in
+`tools/ecbench_tools_rs` (cached under `~/.cache/isogeny-labs/ecbench-tools/`),
+with automatic fallback to the Python implementation when `rustc` is
+unavailable or `ECBENCH_TOOLS_NO_RUST=1` is set.
 """
+
+import os
+import sys
+
+
+def _ensure_rust_binary(force=False):
+    if not force and os.environ.get("ECBENCH_TOOLS_NO_RUST") == "1":
+        return None
+    import hashlib
+
+    src_dir = os.path.join(
+        os.path.dirname(os.path.realpath(__file__)), "ecbench_tools_rs", "src"
+    )
+    lib_rs = os.path.join(src_dir, "lib.rs")
+    main_rs = os.path.join(src_dir, "main.rs")
+    try:
+        with open(lib_rs, "rb") as f1, open(main_rs, "rb") as f2:
+            h = hashlib.sha256()
+            h.update(f1.read())
+            h.update(b"\0")
+            h.update(f2.read())
+            h.update(b"\0")
+            mach = os.uname().machine if hasattr(os, "uname") else ""
+            h.update(f"{sys.platform}:{mach}".encode("utf-8"))
+            digest = h.hexdigest()[:16]
+    except OSError:
+        return None
+    cache_dir = os.environ.get("ECBENCH_TOOLS_CACHE_DIR") or os.path.join(
+        os.path.expanduser("~"), ".cache", "isogeny-labs", "ecbench-tools"
+    )
+    bin_path = os.path.join(cache_dir, f"ecbench_tools_rs-{digest}")
+    if os.path.isfile(bin_path) and os.access(bin_path, os.X_OK):
+        return bin_path
+    import subprocess
+
+    tmp_path = f"{bin_path}.tmp.{os.getpid()}"
+    try:
+        os.makedirs(cache_dir, exist_ok=True)
+        res = subprocess.run(
+            [
+                "rustc",
+                "--edition",
+                "2021",
+                "-C",
+                "opt-level=3",
+                "-C",
+                "strip=symbols",
+                "--cfg",
+                "rustc_direct",
+                main_rs,
+                "-o",
+                tmp_path,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if res.returncode != 0:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
+            return None
+        os.chmod(tmp_path, 0o755)
+        os.replace(tmp_path, bin_path)
+        return bin_path
+    except OSError:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        return None
+
+
+def _try_exec_rust():
+    bin_path = _ensure_rust_binary()
+    if not bin_path:
+        return
+    try:
+        os.execv(bin_path, [bin_path, "crypto-inputs", *sys.argv[1:]])
+    except OSError:
+        return
+
+
+if __name__ == "__main__":
+    _try_exec_rust()
 
 import re
 import subprocess
-import sys
 from collections import deque
 
 PATH_DEP = re.compile(r'=\s*\{[^}\n]*\bpath\s*=\s*"([^"\n]+)"')

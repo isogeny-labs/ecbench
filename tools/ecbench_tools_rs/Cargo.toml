@@ -1,0 +1,11 @@
+[package]
+name = "ecbench_tools_rs"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency native Rust implementation of ecbench tools (crypto-inputs and goal-brief)"
+license = "MIT"
+
+[workspace]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(rustc_direct)'] }
